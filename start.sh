@@ -11,7 +11,7 @@ pactl set-default-sink vsink
 sleep 3
 
 # Запускаем Chrome в фоне с дебаг-портом
-echo "3"
+echo "===>> Start Chrome"
 xvfb-run -a --server-args="-screen 0 1920x1080x24" google-chrome \
   --remote-debugging-port=9222 \
   --user-data-dir=/app/data/chrome-profile \
@@ -21,9 +21,7 @@ xvfb-run -a --server-args="-screen 0 1920x1080x24" google-chrome \
   --use-fake-ui-for-media-stream \
   about:blank &
 sleep 3
-#  --use-fake-device-for-media-stream \
 
 # Запускаем бота
-#uv run python /app/server.py
-echo "R"
+echo "===>> Start bot"
 exec uv run python /app/bot.py
