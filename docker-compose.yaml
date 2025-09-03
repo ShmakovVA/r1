@@ -1,0 +1,12 @@
+version: '3.9'
+
+services:
+  meetbot:
+    build: .
+    network_mode: host
+    environment:
+      - MEET_URL=https://meet.google.com/iwu-pppo-dzm
+    volumes:
+      - ./data/chrome-profile:/app/data/chrome-profile
+      - ./data/recordings:/app/data/recordings
+      - ./app:/app
