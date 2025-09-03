@@ -33,6 +33,14 @@ with sync_playwright() as p:
     sleep(3)
     page.screenshot(path="/app/data/recordings/2.png")
 
+    try:
+        page.locator('input[aria-label="Your name"]').type("Vadim")
+    except:
+        logger.error("Could not find Input")
+
+    page.screenshot(path="/app/data/recordings/3.png")
+    sleep(1)
+
     # Join
     try:
         page.locator("text=Join now").click()
@@ -44,16 +52,18 @@ with sync_playwright() as p:
         except:
             logger.info("Can't find Join button")
 
+    page.screenshot(path="/app/data/recordings/4.png")
+
     logger.info("recoding has been started")
     # Старт записи через ffmpeg на системный монитор PulseAudio
     ffmpeg_proc = subprocess.Popen([
         "ffmpeg", "-y", "-f", "pulse", "-i", "vsink.monitor",
         "-c:a", "libopus", OUTPUT_FILE
     ])
-
-    page.wait_for_timeout(1000 * 10)  # 10 сек
+    page.wait_for_timeout(1000 * 60)  # 60 сек
     logger.info("recoding has been finished")
-
     # Останавливаем запись
     ffmpeg_proc.terminate()
+
     logger.info("process finished successfully")
+    page.close()
