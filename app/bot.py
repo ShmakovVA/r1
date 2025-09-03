@@ -18,11 +18,10 @@ logger = logging.getLogger(__name__)
 MAX_MEETING_WAIT_SECONDS = 1 * 60 * 60  # 1 hour
 TEXTS_FOR_MEETING_ENDED = [
     "Your host ended the meeting for everyone",
-    "Leave call",
     "Meeting has ended",
 ]
 MEET_URL = os.getenv("MEET_URL")
-OUTPUT_FILE = "./data/recordings/meeting.webm"
+OUTPUT_FILE = "./data/recordings/meeting.wav"
 os.makedirs(os.path.dirname(OUTPUT_FILE), exist_ok=True)
 
 ffmpeg_proc = None
@@ -103,8 +102,14 @@ with sync_playwright() as p:
 
     # Старт записи через ffmpeg на системный монитор PulseAudio
     ffmpeg_proc = subprocess.Popen([
-        "ffmpeg", "-y", "-f", "pulse", "-i", "vsink.monitor",
-        "-c:a", "libopus", OUTPUT_FILE
+        "ffmpeg",
+        "-y",                  # перезаписывать файл без вопросов
+        "-f", "pulse",         # источник PulseAudio
+        "-i", "vsink.monitor", # монитор системного звука
+        "-ac", "1",            # 1 канал (моно)
+        "-ar", "16000",        # частота дискретизации 16 kHz — стандарт для распознавания речи
+        "-sample_fmt", "s16",  # 16-bit PCM
+        OUTPUT_FILE
     ])
     logger.info("Recoding has been started")
     logger.info("Waiting for meeting to end...")
