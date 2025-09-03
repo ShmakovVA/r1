@@ -1,4 +1,4 @@
-FROM ubuntu:22.04
+FROM debian:stable-slim
 
 ENV DEBIAN_FRONTEND=noninteractive
 ENV PYTHONUNBUFFERED=1
@@ -13,15 +13,13 @@ RUN wget https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.d
 RUN dpkg -i google-chrome-stable_current_amd64.deb || apt -f install -y
 
 # Установим uv (до переключения пользователя)
-RUN pip install uv
+RUN pip install uv --break-system-packages
 
 # Скопируем файлы зависимостей uv
 COPY pyproject.toml uv.lock ./
 
 # Установим зависимости с помощью uv
 RUN uv sync --frozen
-
-#RUN playwright install
 
 WORKDIR /app
 COPY ./app /app

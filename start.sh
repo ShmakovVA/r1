@@ -1,15 +1,14 @@
 #!/bin/bash
 set -e
 
-# Запускаем PulseAudio в user-mode без dbus
-echo "1"
+echo "===>> Running PulseAudio in user-mode wo dbus"
 pulseaudio --disallow-exit --disable-shm --exit-idle-time=-1 -vvv &
-sleep 5
+sleep 3
 
-echo "2"
+echo "===>> Adding Virtual Sink and set it as default"
 pactl load-module module-null-sink sink_name=vsink
 pactl set-default-sink vsink
-sleep 5
+sleep 3
 
 # Запускаем Chrome в фоне с дебаг-портом
 echo "3"
@@ -21,10 +20,10 @@ xvfb-run -a --server-args="-screen 0 1920x1080x24" google-chrome \
   --autoplay-policy=no-user-gesture-required \
   --use-fake-ui-for-media-stream \
   about:blank &
-sleep 5
+sleep 3
 #  --use-fake-device-for-media-stream \
 
 # Запускаем бота
 #uv run python /app/server.py
-echo "4"
-uv run python /app/bot.py
+echo "R"
+exec uv run python /app/bot.py

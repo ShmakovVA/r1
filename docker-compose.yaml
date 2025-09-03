@@ -3,6 +3,8 @@ version: '3.9'
 services:
   meetbot:
     build: .
+    init: true
+    stop_grace_period: 30s
     network_mode: host
     environment:
       - MEET_URL=https://meet.google.com/iwu-pppo-dzm

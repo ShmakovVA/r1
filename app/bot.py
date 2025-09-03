@@ -2,7 +2,9 @@ import logging
 import subprocess
 import sys
 import signal
-from playwright.sync_api import sync_playwright, TimeoutError
+import time
+
+from playwright.sync_api import sync_playwright, TimeoutError as PlaywrightTimeoutError
 import os
 
 logging.basicConfig(
@@ -13,9 +15,61 @@ logging.basicConfig(
 
 logger = logging.getLogger(__name__)
 
+MAX_MEETING_WAIT_SECONDS = 1 * 60 * 60  # 1 hour
+TEXTS_FOR_MEETING_ENDED = [
+    "Your host ended the meeting for everyone",
+    "Leave call",
+    "Meeting has ended",
+]
 MEET_URL = os.getenv("MEET_URL")
 OUTPUT_FILE = "./data/recordings/meeting.webm"
 os.makedirs(os.path.dirname(OUTPUT_FILE), exist_ok=True)
+
+ffmpeg_proc = None
+page = None
+browser = None
+
+def graceful_shutdown(signum, frame):
+    global ffmpeg_proc, page, browser
+    logger.info(f"Received signal {signum}, stopping recording...")
+    if ffmpeg_proc and ffmpeg_proc.poll() is None:
+        ffmpeg_proc.send_signal(signal.SIGINT)
+        ffmpeg_proc.wait()
+        logger.info(f"Recording saved to {OUTPUT_FILE}")
+    if page:
+        try:
+            page.close()
+        except Exception:
+            pass
+    if browser:
+        try:
+            browser.close()
+        except Exception:
+            pass
+    logger.info("Process finished successfully")
+    sys.exit(0)
+
+# Подписываемся на сигналы контейнера
+signal.signal(signal.SIGTERM, graceful_shutdown)
+signal.signal(signal.SIGINT, graceful_shutdown)
+
+def wait_for_any_text(page, texts, timeout_ms, check_interval=500):
+    """
+    Ждёт появления любого текста из списка texts на странице.
+    timeout_ms — общий таймаут в миллисекундах.
+    check_interval — интервал проверки в миллисекундах.
+    """
+    start_time = time.time()
+    timeout_s = timeout_ms / 1000
+    interval_s = check_interval / 1000
+
+    while (time.time() - start_time) < timeout_s:
+        for t in texts:
+            if page.locator(f"text={t}").count() > 0:
+                return t
+        time.sleep(interval_s)
+    raise PlaywrightTimeoutError(f"None of the texts appeared within {timeout_s} seconds")
+
 
 with sync_playwright() as p:
     logger.info("Connecting Chrome")
@@ -56,18 +110,12 @@ with sync_playwright() as p:
     logger.info("Waiting for meeting to end...")
 
     try:
-        page.locator("text=Leave call, text=Meeting ended").wait_for(timeout=2 * 60 * 60 * 1000)
+        _ = wait_for_any_text(page, TEXTS_FOR_MEETING_ENDED, MAX_MEETING_WAIT_SECONDS * 1000)
         logger.info("Meeting ended detected")
-    except TimeoutError:
+    except PlaywrightTimeoutError:
         logger.warning("Timeout reached while waiting for meeting to end")
     except KeyboardInterrupt:
         logger.info("Interrupted by user")
 
-    # Грейсфул останов записи
-    logger.info("Stopping recording...")
-    ffmpeg_proc.send_signal(signal.SIGINT)
-    ffmpeg_proc.wait()
-    logger.info(f"Recording saved to {OUTPUT_FILE}")
-
-    logger.info("Process finished successfully")
-    page.close()
+    page.screenshot(path="/app/data/recordings/4.png")
+    graceful_shutdown(signal.SIGTERM, None)
