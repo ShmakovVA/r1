@@ -12,3 +12,14 @@ services:
       - ./data/chrome-profile:/app/data/chrome-profile
       - ./data/recordings:/app/data/recordings
       - ./app:/app
+
+  transcriber:
+    build: .
+    entrypoint: ""
+    command: uv run python /transcriber/transcribe.py /meeting.wav
+    init: true
+    stop_grace_period: 30s
+    network_mode: host
+    volumes:
+      - ./data/recordings:/app/data/recordings
+      - ./transcriber:/transcriber
