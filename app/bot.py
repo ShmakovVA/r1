@@ -22,6 +22,7 @@ TEXTS_FOR_MEETING_ENDED = [
 ]
 MEET_URL = os.getenv("MEET_URL")
 OUTPUT_FILE = "./data/recordings/meeting.wav"
+SPEAKER_LOG_FILE = OUTPUT_FILE.replace(".wav", ".log")
 os.makedirs(os.path.dirname(OUTPUT_FILE), exist_ok=True)
 
 ffmpeg_proc = None
@@ -58,14 +59,29 @@ def wait_for_any_text(page, texts, timeout_ms, check_interval=500):
     timeout_ms — общий таймаут в миллисекундах.
     check_interval — интервал проверки в миллисекундах.
     """
-    start_time = time.time()
-    timeout_s = timeout_ms / 1000
-    interval_s = check_interval / 1000
+    start_time: float = time.time()
+    timeout_s: float = timeout_ms / 1000
+    interval_s: float = check_interval / 1000
+    last_speaker_log_time: float = 0.0
 
     while (time.time() - start_time) < timeout_s:
         for t in texts:
             if page.locator(f"text={t}").count() > 0:
                 return t
+
+        # Каждые 2 секунды логируем текущего спикера
+        if time.time() - last_speaker_log_time >= 1:
+            try:
+                # Здесь укажите правильный селектор для текущего говорящего
+                speaker_elements = page.locator('span.notranslate')
+                if speaker_elements.count() > 0:
+                    speaker_name = speaker_elements.nth(0).inner_text().strip()
+                    with open(SPEAKER_LOG_FILE, "a", encoding="utf-8") as f:
+                        f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} - {speaker_name}\n")
+            except Exception as e:
+                logger.warning(f"Error speaker determining: {e}")
+            last_speaker_log_time = time.time()
+
         time.sleep(interval_s)
     raise PlaywrightTimeoutError(f"None of the texts appeared within {timeout_s} seconds")
 
