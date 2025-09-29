@@ -23,7 +23,6 @@ RUN uv sync --frozen
 
 WORKDIR /app
 COPY ./app /app
-COPY ./transcriber /transcriber
 VOLUME /app/data
 
 COPY start.sh /start.sh

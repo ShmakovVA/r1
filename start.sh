@@ -1,6 +1,8 @@
 #!/bin/bash
 set -e
 
+cd /app
+
 echo "===>> Running PulseAudio in user-mode wo dbus"
 pulseaudio --disallow-exit --disable-shm --exit-idle-time=-1 -vvv &
 sleep 3
@@ -24,4 +26,4 @@ sleep 3
 
 # Запускаем бота
 echo "===>> Start bot"
-exec uv run python /app/bot.py
+exec uv run python /app/main.py
