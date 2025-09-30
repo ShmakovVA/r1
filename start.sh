@@ -4,7 +4,7 @@ set -e
 cd /app
 
 echo "===>> Running PulseAudio in user-mode wo dbus"
-pulseaudio --disallow-exit --disable-shm --exit-idle-time=-1 -vvv &
+pulseaudio --disallow-exit --disable-shm --exit-idle-time=-1 &
 sleep 3
 
 echo "===>> Adding Virtual Sink and set it as default"

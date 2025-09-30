@@ -8,6 +8,11 @@ services:
     network_mode: host
     environment:
       - MEET_URL=https://meet.google.com/iwu-pppo-dzm
+      # Время окончания встречи в одном из форматов:
+      # - "HH:MM" (например "14:30" для 14:30 сегодня)
+      # - "YYYY-MM-DD HH:MM" (например "2025-09-30 14:30")
+      # - "YYYY-MM-DDTHH:MM" (например "2025-09-30T14:30")
+      - MEETING_END_TIME=14:30
     volumes:
       - ./data/chrome-profile:/app/data/chrome-profile
       - ./data/recordings:/app/data/recordings
