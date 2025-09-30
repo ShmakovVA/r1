@@ -9,4 +9,6 @@ dependencies = [
     "websockets>=15.0.1",
     # transcriber
     "faster-whisper>=1.2.0",
+    # minio client
+    "minio>=7.2.0",
 ]

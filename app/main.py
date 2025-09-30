@@ -3,10 +3,13 @@ import subprocess
 import sys
 import signal
 import time
+import tempfile
 from datetime import datetime, timedelta
 
 from playwright.sync_api import sync_playwright, TimeoutError as PlaywrightTimeoutError
 import os
+
+from storage import MinIOClient
 
 logging.basicConfig(
     level=logging.INFO,
@@ -77,13 +80,63 @@ def get_meeting_timeout():
 
 MEET_URL = get_meeting_url()
 MEETING_TIMEOUT_SECONDS = get_meeting_timeout()
-OUTPUT_FILE = "./data/recordings/meeting.wav"
-SPEAKER_LOG_FILE = OUTPUT_FILE.replace(".wav", ".log")
-os.makedirs(os.path.dirname(OUTPUT_FILE), exist_ok=True)
+
+# Используем временные файлы для записи, затем загружаем в MinIO
+TEMP_DIR = tempfile.mkdtemp(prefix="meeting_recording_")
+OUTPUT_FILE = os.path.join(TEMP_DIR, "meeting.wav")
+SPEAKER_LOG_FILE = os.path.join(TEMP_DIR, "meeting.log")
+SCREENSHOTS_DIR = os.path.join(TEMP_DIR, "screenshots")
+os.makedirs(SCREENSHOTS_DIR, exist_ok=True)
+
+# Инициализируем MinIO клиент
+minio_client = MinIOClient()
 
 ffmpeg_proc = None
 page = None
 browser = None
+
+def upload_files_to_minio():
+    """Загружает все созданные файлы в MinIO"""
+    uploaded_files = []
+    
+    try:
+        # Загружаем основной аудиофайл
+        if os.path.exists(OUTPUT_FILE) and os.path.getsize(OUTPUT_FILE) > 0:
+            object_name = minio_client.upload_file(OUTPUT_FILE, "meeting.wav")
+            uploaded_files.append(f"Audio: {object_name}")
+            logger.info(f"Uploaded audio file: {object_name}")
+        
+        # Загружаем лог спикеров
+        if os.path.exists(SPEAKER_LOG_FILE) and os.path.getsize(SPEAKER_LOG_FILE) > 0:
+            object_name = minio_client.upload_file(SPEAKER_LOG_FILE, "meeting.log")
+            uploaded_files.append(f"Speaker log: {object_name}")
+            logger.info(f"Uploaded speaker log: {object_name}")
+        
+        # Загружаем скриншоты
+        for screenshot_file in os.listdir(SCREENSHOTS_DIR):
+            screenshot_path = os.path.join(SCREENSHOTS_DIR, screenshot_file)
+            if os.path.exists(screenshot_path) and os.path.getsize(screenshot_path) > 0:
+                object_name = minio_client.upload_file(screenshot_path, screenshot_file)
+                uploaded_files.append(f"Screenshot: {object_name}")
+                logger.info(f"Uploaded screenshot: {object_name}")
+        
+        if uploaded_files:
+            logger.info(f"Successfully uploaded {len(uploaded_files)} files to MinIO:")
+            for file_info in uploaded_files:
+                logger.info(f"  - {file_info}")
+        else:
+            logger.warning("No files were uploaded to MinIO")
+            
+    except Exception as e:
+        logger.error(f"Error uploading files to MinIO: {e}")
+    
+    # Очищаем временные файлы
+    try:
+        import shutil
+        shutil.rmtree(TEMP_DIR)
+        logger.info(f"Cleaned up temporary directory: {TEMP_DIR}")
+    except Exception as e:
+        logger.warning(f"Error cleaning up temporary directory: {e}")
 
 def graceful_shutdown(signum, frame):
     global ffmpeg_proc, page, browser
@@ -92,6 +145,10 @@ def graceful_shutdown(signum, frame):
         ffmpeg_proc.send_signal(signal.SIGINT)
         ffmpeg_proc.wait()
         logger.info(f"Recording saved to {OUTPUT_FILE}")
+    
+    # Загружаем файлы в MinIO
+    upload_files_to_minio()
+    
     if page:
         try:
             page.close()
@@ -151,14 +208,14 @@ with sync_playwright() as p:
     page.goto(MEET_URL)
     logger.info("Entered to Chrome")
 
-    page.screenshot(path="/app/data/recordings/1.png")
+    page.screenshot(path=os.path.join(SCREENSHOTS_DIR, "1.png"))
 
     try:
         page.locator('input[aria-label="Your name"]').type("Vadim")
     except:
         logger.error("Could not find Input")
 
-    page.screenshot(path="/app/data/recordings/2.png")
+    page.screenshot(path=os.path.join(SCREENSHOTS_DIR, "2.png"))
 
     # Join
     try:
@@ -171,7 +228,7 @@ with sync_playwright() as p:
         except:
             logger.info("Can't find Join button")
 
-    page.screenshot(path="/app/data/recordings/3.png")
+    page.screenshot(path=os.path.join(SCREENSHOTS_DIR, "3.png"))
 
     # Старт записи через ffmpeg на системный монитор PulseAudio
     ffmpeg_proc = subprocess.Popen([
@@ -195,5 +252,5 @@ with sync_playwright() as p:
     except KeyboardInterrupt:
         logger.info("Interrupted by user")
 
-    page.screenshot(path="/app/data/recordings/4.png")
+    page.screenshot(path=os.path.join(SCREENSHOTS_DIR, "4.png"))
     graceful_shutdown(signal.SIGTERM, None)
