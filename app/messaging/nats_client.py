@@ -20,6 +20,7 @@ from .schemas import (
     MeetingStartedMessage,
     TranscribeRequestMessage,
     ModelConfig,
+    MeetingEndReason,
 )
 
 logger = logging.getLogger(__name__)
@@ -148,14 +149,14 @@ class NATSPublisher:
         except Exception as e:
             logger.error(f"Failed to publish message to {subject}: {e}")
 
-    async def publish_meeting_started(self, meeting_id: str, container_id: str, timestamp: datetime = None):
+    async def publish_meeting_started(self, meeting_id: str, bot_id: str, timestamp: datetime = None):
         """Публикует событие начала встречи"""
         if timestamp is None:
             timestamp = datetime.now()
         
         message = MeetingStartedMessage(
             meeting_id=meeting_id,
-            container_id=container_id,
+            bot_id=bot_id,
             timestamp=timestamp,
         )
         await self._publish_message("meetings.started", message.model_dump())
@@ -168,7 +169,7 @@ class NATSPublisher:
         message = MeetingEndedMessage(
             meeting_id=meeting_id,
             end_time=end_time,
-            reason=reason,
+            reason=MeetingEndReason(reason),
         )
         await self._publish_message("meetings.ended", message.model_dump())
 

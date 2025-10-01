@@ -81,10 +81,10 @@ def get_meeting_timeout():
 MEET_URL = get_meeting_url()
 MEETING_TIMEOUT_SECONDS = get_meeting_timeout()
 BOT_NAME = os.getenv("BOT_NAME", "ConferenceBot")
-MEET_ID = os.getenv("BOT_ID", "meeting-001")  # Используем BOT_ID как MEET_ID
+MEET_ID = os.getenv("EVENT_ID", "meeting-001")
+BOT_ID = os.getenv("BOT_ID", "")
 MEETING_TITLE = os.getenv("MEETING_TITLE", "test-meeting")
 PROJECT = os.getenv("PROJECT", "default-project")
-CONTAINER_ID = os.getenv("CONTAINER_ID", "")
 
 # Используем временные файлы для записи, затем загружаем в MinIO
 TEMP_DIR = tempfile.mkdtemp(prefix="meeting_recording_")
@@ -430,7 +430,7 @@ async def main():
             # Публикуем событие начала встречи
             await nats_publisher.publish_meeting_started(
                 meeting_id=MEET_ID,
-                container_id=CONTAINER_ID,
+                bot_id=BOT_ID,
                 timestamp=datetime.now()
             )
             logger.info(f"Published meeting started event: {MEET_ID}")

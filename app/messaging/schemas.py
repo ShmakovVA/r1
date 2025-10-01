@@ -49,7 +49,7 @@ class MeetingStartedMessage(BaseModel):
     """Сообщение о начале встречи"""
     event: Literal["meetings.started"] = "meetings.started"
     meeting_id: str
-    container_id: str
+    bot_id: str
     timestamp: datetime
 
 
