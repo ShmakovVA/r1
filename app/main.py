@@ -205,9 +205,14 @@ def speaker_detection():
 
                     if speaker_found:
                         break
+
             except Exception as e:
                 logger.debug(f"Selector {selector} failed: {e}")
                 continue
+
+        if not speaker_found:
+            with open(SPEAKER_LOG_FILE, "a", encoding="utf-8") as f:
+                f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} - None\n")
 
     except Exception as e:
         logger.warning(f"Error speaker determining: {e}")
@@ -314,6 +319,21 @@ def wait_for_end():
     except KeyboardInterrupt:
         logger.info("Interrupted by user")
 
+def close_popup():
+    try:
+        got_it = page.wait_for_selector("text=Got it", timeout=1000)
+        logger.info(f"Проверяю попап 'Got it'... {got_it.count()}")
+        visible = got_it.is_visible(timeout=1000)  # 1 секунда ожидания
+        logger.info(f"Попап виден? {visible}")
+
+        if visible:
+            got_it.click()
+            logger.info("✅ Окошко закрылось")
+        else:
+            logger.info("❌ Попап не найден или не виден")
+    except Exception as e:
+        logger.warning(f"Ошибка при попытке закрыть попап: {e}")
+
 
 with sync_playwright() as p:
     logger.info("Connecting Chrome...")
@@ -334,8 +354,10 @@ with sync_playwright() as p:
     page.screenshot(path=os.path.join(SCREENSHOTS_DIR, "3.png"))
 
     logger.info("Waiting for join approving...")
+    close_popup()
+    page.screenshot(path=os.path.join(SCREENSHOTS_DIR, "4.1.png"))
     wait_for_join_and_captions_on()
-    page.screenshot(path=os.path.join(SCREENSHOTS_DIR, "4.png"))
+    page.screenshot(path=os.path.join(SCREENSHOTS_DIR, "4.2.png"))
 
     logger.info("Recording started...")
     start_record()
