@@ -96,6 +96,7 @@ os.makedirs(SCREENSHOTS_DIR, exist_ok=True)
 # Глобальные переменные
 minio_client = MinIOClient()
 nats_publisher = None
+shutting_down = False
 
 ffmpeg_proc = None
 page = None
@@ -168,7 +169,8 @@ async def upload_files_to_minio():
 
 
 async def graceful_shutdown(signum, frame):
-    global ffmpeg_proc, page, browser
+    global ffmpeg_proc, page, browser, shutting_down
+    shutting_down = True
     logger.info(f"Received signal {signum}, stopping recording...")
     if ffmpeg_proc and ffmpeg_proc.poll() is None:
         ffmpeg_proc.send_signal(signal.SIGINT)
@@ -225,6 +227,11 @@ async def graceful_shutdown(signum, frame):
 
 
 async def speaker_detection():
+    global speaker_found
+    if shutting_down:
+        return
+    speaker_found = False
+    
     speaker_selectors = [
         # Ищем в области субтитров по aria-label
         'div[aria-label="Captions"]',
@@ -285,20 +292,31 @@ async def wait_for_ending_text(page, texts, timeout_ms, check_interval=500):
     interval_s: float = check_interval / 1000
     last_speaker_log_time: float = time.time()  # Инициализируем текущим временем
 
-    while (time.time() - start_time) < timeout_s:
-        current_time = time.time()
-        if current_time - last_speaker_log_time >= 1:
-            await speaker_detection()
-            last_speaker_log_time = current_time
+    try:
+        while (time.time() - start_time) < timeout_s and not shutting_down:
+            current_time = time.time()
+            if current_time - last_speaker_log_time >= 1:
+                await speaker_detection()
+                last_speaker_log_time = current_time
 
-        for t in texts:
-            count = await page.locator(f"text={t}").count()
-            if count > 0:
-                return t
+            for t in texts:
+                count = await page.locator(f"text={t}").count()
+                if count > 0:
+                    return t
 
-        await asyncio.sleep(interval_s)
+            await asyncio.sleep(interval_s)
 
-    raise PlaywrightTimeoutError(f"None of the texts appeared within {timeout_s} seconds")
+        if shutting_down:
+            logger.info("Shutdown requested, exiting wait loop")
+            return None
+            
+        raise PlaywrightTimeoutError(f"None of the texts appeared within {timeout_s} seconds")
+    except Exception as e:
+        # Если страница закрыта (например, при graceful_shutdown), это нормально
+        if "Target page, context or browser has been closed" in str(e):
+            logger.info("Page closed during wait - assuming meeting ended")
+            return None
+        raise
 
 
 async def enter_name():
@@ -396,7 +414,7 @@ async def wait_for_end():
 
 async def main():
     """Асинхронная главная функция"""
-    global nats_publisher, browser, page
+    global nats_publisher, browser, page, shutting_down
     
     # Инициализируем NATS
     nats_publisher = await init_nats()
@@ -409,36 +427,44 @@ async def main():
             page = await context.new_page()
             await page.goto(MEET_URL)
 
+            if shutting_down: return
             logger.info("Entered to Chrome...")
             await page.screenshot(path=os.path.join(SCREENSHOTS_DIR, "1.png"))
 
+            if shutting_down: return
             logger.info("Filling name to join...")
             await enter_name()
             await page.screenshot(path=os.path.join(SCREENSHOTS_DIR, "2.png"))
 
+            if shutting_down: return
             logger.info("Asking to join...")
             await join()
             await page.screenshot(path=os.path.join(SCREENSHOTS_DIR, "3.png"))
 
+            if shutting_down: return
             logger.info("Waiting for join approving...")
             await wait_for_join_and_captions_on()
             await page.screenshot(path=os.path.join(SCREENSHOTS_DIR, "4.png"))
 
+            if shutting_down: return
             logger.info("Recording started...")
             start_record()
 
-            # Публикуем событие начала встречи
+            if shutting_down: return
+            logger.info(f"Publising meeting started event: {MEET_ID}")
             await nats_publisher.publish_meeting_started(
                 meeting_id=MEET_ID,
                 bot_id=BOT_ID,
                 timestamp=datetime.now()
             )
-            logger.info(f"Published meeting started event: {MEET_ID}")
 
+            if shutting_down: return
             logger.info("Waiting for meeting to end...")
             await wait_for_end()
+            if shutting_down: return
             await page.screenshot(path=os.path.join(SCREENSHOTS_DIR, "5.png"))
 
+            if shutting_down: return
             logger.info("Shutting down gracefully...")
             await graceful_shutdown(100500, None)
 
