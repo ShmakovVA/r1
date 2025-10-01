@@ -79,6 +79,7 @@ MEET_URL = get_meeting_url()
 MEETING_TIMEOUT_SECONDS = get_meeting_timeout()
 BOT_NAME = os.getenv("BOT_NAME")
 MEET_ID = os.getenv("EVENT_ID")
+MEETING_TITLE = os.getenv("MEETING_TITLE")
 
 # Используем временные файлы для записи, затем загружаем в MinIO
 TEMP_DIR = tempfile.mkdtemp(prefix="meeting_recording_")
@@ -102,13 +103,13 @@ def upload_files_to_minio():
     try:
         # Загружаем основной аудиофайл
         if os.path.exists(OUTPUT_FILE) and os.path.getsize(OUTPUT_FILE) > 0:
-            object_name = minio_client.upload_file(OUTPUT_FILE, f"{MEET_ID}.wav")
+            object_name = minio_client.upload_file(OUTPUT_FILE, MEETING_TITLE, f"{MEET_ID}.wav")
             uploaded_files.append(f"Audio: {object_name}")
             logger.info(f"Uploaded audio file: {object_name}")
 
         # Загружаем лог спикеров
         if os.path.exists(SPEAKER_LOG_FILE) and os.path.getsize(SPEAKER_LOG_FILE) > 0:
-            object_name = minio_client.upload_file(SPEAKER_LOG_FILE, "meeting.log")
+            object_name = minio_client.upload_file(SPEAKER_LOG_FILE, MEETING_TITLE, f"{MEET_ID}.log")
             uploaded_files.append(f"Speaker log: {object_name}")
             logger.info(f"Uploaded speaker log: {object_name}")
 
@@ -116,16 +117,9 @@ def upload_files_to_minio():
         for screenshot_file in os.listdir(SCREENSHOTS_DIR):
             screenshot_path = os.path.join(SCREENSHOTS_DIR, screenshot_file)
             if os.path.exists(screenshot_path) and os.path.getsize(screenshot_path) > 0:
-                object_name = minio_client.upload_file(screenshot_path, screenshot_file)
+                object_name = minio_client.upload_file(screenshot_path, MEETING_TITLE, screenshot_file)
                 uploaded_files.append(f"Screenshot: {object_name}")
                 logger.info(f"Uploaded screenshot: {object_name}")
-
-        if uploaded_files:
-            logger.info(f"Successfully uploaded {len(uploaded_files)} files to MinIO:")
-            for file_info in uploaded_files:
-                logger.info(f"  - {file_info}")
-        else:
-            logger.warning("No files were uploaded to MinIO")
 
     except Exception as e:
         logger.error(f"Error uploading files to MinIO: {e}")
@@ -230,14 +224,14 @@ def wait_for_ending_text(page, texts, timeout_ms, check_interval=500):
     last_speaker_log_time: float = time.time()  # Инициализируем текущим временем
 
     while (time.time() - start_time) < timeout_s:
-        for t in texts:
-            if page.locator(f"text={t}").count() > 0:
-                return t
-
         current_time = time.time()
         if current_time - last_speaker_log_time >= 1:
             speaker_detection()
             last_speaker_log_time = current_time
+
+        for t in texts:
+            if page.locator(f"text={t}").count() > 0:
+                return t
 
         time.sleep(interval_s)
 
@@ -263,6 +257,22 @@ def join():
             logger.info("Can't find Join button")
 
 
+def close_popup():
+    try:
+        page.wait_for_selector("text=Got it", timeout=1000 * 5)
+        got_it = page.locator("text=Got it").first
+        visible = got_it.is_visible(timeout=1000 * 2)
+        logger.info(f"Попап виден? {visible}")
+
+        if visible:
+            got_it.click()
+            logger.info("✅ Окошко закрылось")
+        else:
+            logger.info("❌ Попап не найден или не виден")
+    except Exception as e:
+        logger.warning(f"Ошибка при попытке закрыть попап: {e}")
+
+
 def wait_for_join_and_captions_on():
     # Включаем субтитры для лучшего отслеживания говорящих
     captions_selector = 'button[aria-label="Turn on captions"]'
@@ -275,7 +285,8 @@ def wait_for_join_and_captions_on():
 
         # Ждем появления любого из селекторов (максимум 30 секунд)
         try:
-            page.wait_for_selector(captions_selector, timeout=30000)
+            page.wait_for_selector(captions_selector, timeout=1000 * 60 * 5)
+            close_popup()
             captions_button = page.locator(captions_selector).first
             selected_selector = captions_selector
             logger.info(f"Found captions button with selector: {captions_selector}")
@@ -319,21 +330,6 @@ def wait_for_end():
     except KeyboardInterrupt:
         logger.info("Interrupted by user")
 
-def close_popup():
-    try:
-        got_it = page.wait_for_selector("text=Got it", timeout=1000)
-        logger.info(f"Проверяю попап 'Got it'... {got_it.count()}")
-        visible = got_it.is_visible(timeout=1000)  # 1 секунда ожидания
-        logger.info(f"Попап виден? {visible}")
-
-        if visible:
-            got_it.click()
-            logger.info("✅ Окошко закрылось")
-        else:
-            logger.info("❌ Попап не найден или не виден")
-    except Exception as e:
-        logger.warning(f"Ошибка при попытке закрыть попап: {e}")
-
 
 with sync_playwright() as p:
     logger.info("Connecting Chrome...")
@@ -354,10 +350,8 @@ with sync_playwright() as p:
     page.screenshot(path=os.path.join(SCREENSHOTS_DIR, "3.png"))
 
     logger.info("Waiting for join approving...")
-    close_popup()
-    page.screenshot(path=os.path.join(SCREENSHOTS_DIR, "4.1.png"))
     wait_for_join_and_captions_on()
-    page.screenshot(path=os.path.join(SCREENSHOTS_DIR, "4.2.png"))
+    page.screenshot(path=os.path.join(SCREENSHOTS_DIR, "4.png"))
 
     logger.info("Recording started...")
     start_record()

@@ -44,7 +44,7 @@ class MinIOClient:
             logger.error(f"Error creating bucket {self.bucket_name}: {e}")
             raise
 
-    def upload_file(self, local_file_path: str, object_name: Optional[str] = None) -> str:
+    def upload_file(self, local_file_path: str, folder_name: str, object_name: Optional[str] = None) -> str:
         """
         Загружает файл в MinIO
         
@@ -63,8 +63,7 @@ class MinIOClient:
 
         # Добавляем временную метку для уникальности
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        file_extension = Path(local_file_path).suffix
-        object_name = f"{timestamp}_{object_name}"
+        object_name = f"{folder_name}/{timestamp}_{object_name}"
 
         try:
             # Определяем content type
