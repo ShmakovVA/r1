@@ -1,3 +1,4 @@
+import asyncio
 import logging
 import os
 import signal
@@ -7,8 +8,10 @@ import tempfile
 import time
 from datetime import datetime, timedelta
 
-from playwright.sync_api import sync_playwright, TimeoutError as PlaywrightTimeoutError
+from playwright.async_api import async_playwright, TimeoutError as PlaywrightTimeoutError
 
+from messaging.nats_client import get_nats_publisher, init_nats, cleanup_nats
+from messaging.schemas import WhisperModel, Device, ComputeType
 from storage import MinIOClient
 
 logging.basicConfig(
@@ -77,9 +80,11 @@ def get_meeting_timeout():
 
 MEET_URL = get_meeting_url()
 MEETING_TIMEOUT_SECONDS = get_meeting_timeout()
-BOT_NAME = os.getenv("BOT_NAME")
-MEET_ID = os.getenv("EVENT_ID")
-MEETING_TITLE = os.getenv("MEETING_TITLE")
+BOT_NAME = os.getenv("BOT_NAME", "ConferenceBot")
+MEET_ID = os.getenv("BOT_ID", "meeting-001")  # Используем BOT_ID как MEET_ID
+MEETING_TITLE = os.getenv("MEETING_TITLE", "test-meeting")
+PROJECT = os.getenv("PROJECT", "default-project")
+CONTAINER_ID = os.getenv("CONTAINER_ID", "")
 
 # Используем временные файлы для записи, затем загружаем в MinIO
 TEMP_DIR = tempfile.mkdtemp(prefix="meeting_recording_")
@@ -88,28 +93,50 @@ SPEAKER_LOG_FILE = os.path.join(TEMP_DIR, "meeting.log")
 SCREENSHOTS_DIR = os.path.join(TEMP_DIR, "screenshots")
 os.makedirs(SCREENSHOTS_DIR, exist_ok=True)
 
-# Инициализируем MinIO клиент
+# Глобальные переменные
 minio_client = MinIOClient()
+nats_publisher = None
 
 ffmpeg_proc = None
 page = None
 browser = None
 
 
-def upload_files_to_minio():
+async def upload_files_to_minio():
     """Загружает все созданные файлы в MinIO"""
     uploaded_files = []
+    audio_chunks_count = 0
 
     try:
         # Загружаем основной аудиофайл
         if os.path.exists(OUTPUT_FILE) and os.path.getsize(OUTPUT_FILE) > 0:
-            object_name = minio_client.upload_file(OUTPUT_FILE, MEETING_TITLE, f"{MEET_ID}.wav")
+            object_name = minio_client.upload_file(OUTPUT_FILE, f"{PROJECT}/{MEETING_TITLE}", f"{MEET_ID}.wav")
             uploaded_files.append(f"Audio: {object_name}")
             logger.info(f"Uploaded audio file: {object_name}")
 
+            # Публикуем событие загруженного аудио чанка
+            await nats_publisher.publish_audio_chunk(
+                meeting_id=MEET_ID,
+                chunk_id=f"{MEET_ID}-chunk-{int(time.time())}",
+                s3_bucket=minio_client.bucket_name,
+                s3_key=object_name,
+                start_time=0.0,
+                end_time=os.path.getsize(OUTPUT_FILE) / (16000 * 2),
+            )
+            audio_chunks_count += 1
+            logger.info(f"Published audio chunk event: {audio_chunks_count}")
+
+            # Публикуем событие завершения загрузки аудио
+            await nats_publisher.publish_audio_completed(
+                meeting_id=MEET_ID,
+                total_chunks=audio_chunks_count,
+                duration_sec=int(os.path.getsize(OUTPUT_FILE) / (16000 * 2))  # 2 bytes per sample
+            )
+            logger.info(f"Published audio completed event: {audio_chunks_count} chunks")
+
         # Загружаем лог спикеров
         if os.path.exists(SPEAKER_LOG_FILE) and os.path.getsize(SPEAKER_LOG_FILE) > 0:
-            object_name = minio_client.upload_file(SPEAKER_LOG_FILE, MEETING_TITLE, f"{MEET_ID}.log")
+            object_name = minio_client.upload_file(SPEAKER_LOG_FILE, f"{PROJECT}/{MEETING_TITLE}", f"{MEET_ID}.log")
             uploaded_files.append(f"Speaker log: {object_name}")
             logger.info(f"Uploaded speaker log: {object_name}")
 
@@ -117,12 +144,19 @@ def upload_files_to_minio():
         for screenshot_file in os.listdir(SCREENSHOTS_DIR):
             screenshot_path = os.path.join(SCREENSHOTS_DIR, screenshot_file)
             if os.path.exists(screenshot_path) and os.path.getsize(screenshot_path) > 0:
-                object_name = minio_client.upload_file(screenshot_path, MEETING_TITLE, screenshot_file)
+                object_name = minio_client.upload_file(screenshot_path, f"{PROJECT}/{MEETING_TITLE}", screenshot_file)
                 uploaded_files.append(f"Screenshot: {object_name}")
                 logger.info(f"Uploaded screenshot: {object_name}")
 
     except Exception as e:
         logger.error(f"Error uploading files to MinIO: {e}")
+        # Публикуем ошибку
+        await nats_publisher.publish_error(
+            service="meeting_bot",
+            meeting_id=MEET_ID,
+            error_code="UPLOAD_ERROR",
+            error_message=str(e)
+        )
 
     # Очищаем временные файлы
     try:
@@ -133,7 +167,7 @@ def upload_files_to_minio():
         logger.warning(f"Error cleaning up temporary directory: {e}")
 
 
-def graceful_shutdown(signum, frame):
+async def graceful_shutdown(signum, frame):
     global ffmpeg_proc, page, browser
     logger.info(f"Received signal {signum}, stopping recording...")
     if ffmpeg_proc and ffmpeg_proc.poll() is None:
@@ -142,28 +176,55 @@ def graceful_shutdown(signum, frame):
         logger.info(f"Recording saved to {OUTPUT_FILE}")
 
     # Загружаем файлы в MinIO
-    upload_files_to_minio()
+    await upload_files_to_minio()
+
+    await nats_publisher.publish_transcribe_request(
+        meeting_id=MEET_ID,
+        config={
+            "model": WhisperModel.MEDIUM,
+            "device": Device.CPU,
+            "compute_type": ComputeType.INT8,
+        }
+    )
+
+    # Публикуем событие завершения встречи
+    if signum == 100500:
+        reason = 'finished'
+    elif signum in [signal.SIGTERM, signal.SIGINT]:
+        reason = "user_left"
+    else:
+        reason = "timeout"
+
+    await nats_publisher.publish_meeting_ended(
+        meeting_id=MEET_ID,
+        end_time=datetime.now(),
+        reason=reason
+    )
+    logger.info(f"Published meeting ended event: {reason}")
+
+    # Закрываем NATS соединение
+    try:
+        await nats_publisher.disconnect()
+        logger.info("NATS connection closed")
+    except Exception as e:
+        logger.warning(f"Failed to close NATS connection: {e}")
 
     if page:
         try:
-            page.close()
+            await page.close()
         except Exception:
             pass
     if browser:
         try:
-            browser.close()
+            await browser.close()
         except Exception:
             pass
     logger.info("Process finished successfully")
     sys.exit(0)
 
 
-# Подписываемся на сигналы контейнера
-signal.signal(signal.SIGTERM, graceful_shutdown)
-signal.signal(signal.SIGINT, graceful_shutdown)
 
-
-def speaker_detection():
+async def speaker_detection():
     speaker_selectors = [
         # Ищем в области субтитров по aria-label
         'div[aria-label="Captions"]',
@@ -179,13 +240,14 @@ def speaker_detection():
         for selector in speaker_selectors:
             try:
                 captions_container = page.locator(selector).first
-                if captions_container.count() > 0:
+                count = await captions_container.count()
+                if count > 0:
                     # Внутри контейнера субтитров ищем span с именами
-                    name_spans = captions_container.locator("span").all()
+                    name_spans = await captions_container.locator("span").all()
 
                     for span in reversed(name_spans):  # Берем с конца (последние)
                         logger.info(f"{span=}")
-                        speaker_name = span.inner_text().strip()
+                        speaker_name = (await span.inner_text()).strip()
                         # Фильтруем: имя должно быть коротким и не содержать речь
                         is_good_length = 2 <= len(speaker_name) <= 30
                         any_strange_word = any(word in speaker_name.lower() for word in strange_words)
@@ -212,7 +274,7 @@ def speaker_detection():
         logger.warning(f"Error speaker determining: {e}")
 
 
-def wait_for_ending_text(page, texts, timeout_ms, check_interval=500):
+async def wait_for_ending_text(page, texts, timeout_ms, check_interval=500):
     """
     Ждёт появления любого текста из списка texts на странице.
     timeout_ms — общий таймаут в миллисекундах.
@@ -226,46 +288,47 @@ def wait_for_ending_text(page, texts, timeout_ms, check_interval=500):
     while (time.time() - start_time) < timeout_s:
         current_time = time.time()
         if current_time - last_speaker_log_time >= 1:
-            speaker_detection()
+            await speaker_detection()
             last_speaker_log_time = current_time
 
         for t in texts:
-            if page.locator(f"text={t}").count() > 0:
+            count = await page.locator(f"text={t}").count()
+            if count > 0:
                 return t
 
-        time.sleep(interval_s)
+        await asyncio.sleep(interval_s)
 
     raise PlaywrightTimeoutError(f"None of the texts appeared within {timeout_s} seconds")
 
 
-def enter_name():
+async def enter_name():
     try:
-        page.locator('input[aria-label="Your name"]').type(BOT_NAME)
+        await page.locator('input[aria-label="Your name"]').type(BOT_NAME)
     except:
         logger.error("Could not find Input")
 
 
-def join():
+async def join():
     try:
-        page.locator("text=Join now").click()
+        await page.locator("text=Join now").click()
         logger.info("Found Join now")
     except:
         try:
-            page.locator("text=Ask to join").click()
+            await page.locator("text=Ask to join").click()
             logger.info("Found Ask to join")
         except:
             logger.info("Can't find Join button")
 
 
-def close_popup():
+async def close_popup():
     try:
-        page.wait_for_selector("text=Got it", timeout=1000 * 5)
+        await page.wait_for_selector("text=Got it", timeout=1000 * 5)
         got_it = page.locator("text=Got it").first
-        visible = got_it.is_visible(timeout=1000 * 2)
+        visible = await got_it.is_visible(timeout=1000 * 2)
         logger.info(f"Попап виден? {visible}")
 
         if visible:
-            got_it.click()
+            await got_it.click()
             logger.info("✅ Окошко закрылось")
         else:
             logger.info("❌ Попап не найден или не виден")
@@ -273,7 +336,7 @@ def close_popup():
         logger.warning(f"Ошибка при попытке закрыть попап: {e}")
 
 
-def wait_for_join_and_captions_on():
+async def wait_for_join_and_captions_on():
     # Включаем субтитры для лучшего отслеживания говорящих
     captions_selector = 'button[aria-label="Turn on captions"]'
     captions_button = None
@@ -285,8 +348,8 @@ def wait_for_join_and_captions_on():
 
         # Ждем появления любого из селекторов (максимум 30 секунд)
         try:
-            page.wait_for_selector(captions_selector, timeout=1000 * 60 * 5)
-            close_popup()
+            await page.wait_for_selector(captions_selector, timeout=1000 * 60 * 5)
+            await close_popup()
             captions_button = page.locator(captions_selector).first
             selected_selector = captions_selector
             logger.info(f"Found captions button with selector: {captions_selector}")
@@ -295,7 +358,7 @@ def wait_for_join_and_captions_on():
 
         if captions_button and selected_selector:
             try:
-                captions_button.click()
+                await captions_button.click()
                 logger.info(f"Captions enabled using selector: {selected_selector}")
             except Exception as e:
                 logger.warning(f"Failed to click captions button: {e}")
@@ -321,9 +384,9 @@ def start_record():
     ])
 
 
-def wait_for_end():
+async def wait_for_end():
     try:
-        _ = wait_for_ending_text(page, TEXTS_FOR_MEETING_ENDED, MEETING_TIMEOUT_SECONDS * 1000)
+        _ = await wait_for_ending_text(page, TEXTS_FOR_MEETING_ENDED, MEETING_TIMEOUT_SECONDS * 1000)
         logger.info("Meeting ended detected")
     except PlaywrightTimeoutError:
         logger.warning("Timeout reached while waiting for meeting to end")
@@ -331,34 +394,78 @@ def wait_for_end():
         logger.info("Interrupted by user")
 
 
-with sync_playwright() as p:
-    logger.info("Connecting Chrome...")
-    browser = p.chromium.connect_over_cdp("http://localhost:9222")
-    context = browser.contexts[0]
-    page = context.new_page()
-    page.goto(MEET_URL)
+async def main():
+    """Асинхронная главная функция"""
+    global nats_publisher, browser, page
+    
+    # Инициализируем NATS
+    nats_publisher = await init_nats()
+    
+    async with async_playwright() as p:
+        try:
+            logger.info("Connecting Chrome...")
+            browser = await p.chromium.connect_over_cdp("http://localhost:9222")
+            context = browser.contexts[0]
+            page = await context.new_page()
+            await page.goto(MEET_URL)
 
-    logger.info("Entered to Chrome...")
-    page.screenshot(path=os.path.join(SCREENSHOTS_DIR, "1.png"))
+            logger.info("Entered to Chrome...")
+            await page.screenshot(path=os.path.join(SCREENSHOTS_DIR, "1.png"))
 
-    logger.info("Filling name to join...")
-    enter_name()
-    page.screenshot(path=os.path.join(SCREENSHOTS_DIR, "2.png"))
+            logger.info("Filling name to join...")
+            await enter_name()
+            await page.screenshot(path=os.path.join(SCREENSHOTS_DIR, "2.png"))
 
-    logger.info("Asking to join...")
-    join()
-    page.screenshot(path=os.path.join(SCREENSHOTS_DIR, "3.png"))
+            logger.info("Asking to join...")
+            await join()
+            await page.screenshot(path=os.path.join(SCREENSHOTS_DIR, "3.png"))
 
-    logger.info("Waiting for join approving...")
-    wait_for_join_and_captions_on()
-    page.screenshot(path=os.path.join(SCREENSHOTS_DIR, "4.png"))
+            logger.info("Waiting for join approving...")
+            await wait_for_join_and_captions_on()
+            await page.screenshot(path=os.path.join(SCREENSHOTS_DIR, "4.png"))
 
-    logger.info("Recording started...")
-    start_record()
+            logger.info("Recording started...")
+            start_record()
 
-    logger.info("Waiting for meeting to end...")
-    wait_for_end()
-    page.screenshot(path=os.path.join(SCREENSHOTS_DIR, "5.png"))
+            # Публикуем событие начала встречи
+            await nats_publisher.publish_meeting_started(
+                meeting_id=MEET_ID,
+                container_id=CONTAINER_ID,
+                timestamp=datetime.now()
+            )
+            logger.info(f"Published meeting started event: {MEET_ID}")
 
-    logger.info("Shutting down gracefully...")
-    graceful_shutdown(signal.SIGTERM, None)
+            logger.info("Waiting for meeting to end...")
+            await wait_for_end()
+            await page.screenshot(path=os.path.join(SCREENSHOTS_DIR, "5.png"))
+
+            logger.info("Shutting down gracefully...")
+            await graceful_shutdown(100500, None)
+
+        except Exception as e:
+            logger.error(f"Error in main execution: {e}")
+            # Публикуем ошибку
+            await nats_publisher.publish_error(
+                service="meeting_bot",
+                meeting_id=MEET_ID,
+                error_code="UNKNOWN_ERROR",
+                error_message=str(e)
+            )
+            raise e
+
+
+if __name__ == "__main__":
+    # Настройка обработчиков сигналов для asyncio
+    def signal_handler(signum, frame):
+        logger.info(f"Received signal {signum}")
+        # Создаем задачу для graceful_shutdown
+        loop = asyncio.get_event_loop()
+        if loop.is_running():
+            loop.create_task(graceful_shutdown(signum, frame))
+        
+    # Подписываемся на сигналы контейнера
+    signal.signal(signal.SIGTERM, signal_handler)
+    signal.signal(signal.SIGINT, signal_handler)
+    
+    # Запускаем асинхронную main функцию
+    asyncio.run(main())
