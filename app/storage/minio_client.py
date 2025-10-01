@@ -12,7 +12,7 @@ logger = logging.getLogger(__name__)
 
 class MinIOClient:
     """Клиент для работы с MinIO S3-совместимым хранилищем"""
-    
+
     def __init__(self):
         # Получаем настройки из переменных окружения
         self.endpoint = os.getenv("MINIO_ENDPOINT", "minio:9009")
@@ -20,7 +20,7 @@ class MinIOClient:
         self.secret_key = os.getenv("MINIO_ROOT_PASSWORD", "password")
         self.secure = os.getenv("MINIO_SECURE", "false").lower() == "true"
         self.bucket_name = "recordings"
-        
+
         # Создаем клиент MinIO
         self.client = Minio(
             self.endpoint,
@@ -28,10 +28,10 @@ class MinIOClient:
             secret_key=self.secret_key,
             secure=self.secure
         )
-        
+
         # Создаем бакет если его нет
         self._ensure_bucket_exists()
-    
+
     def _ensure_bucket_exists(self):
         """Создает бакет если его не существует"""
         try:
@@ -43,7 +43,7 @@ class MinIOClient:
         except S3Error as e:
             logger.error(f"Error creating bucket {self.bucket_name}: {e}")
             raise
-    
+
     def upload_file(self, local_file_path: str, object_name: Optional[str] = None) -> str:
         """
         Загружает файл в MinIO
@@ -57,19 +57,19 @@ class MinIOClient:
         """
         if not os.path.exists(local_file_path):
             raise FileNotFoundError(f"File not found: {local_file_path}")
-        
+
         if object_name is None:
             object_name = os.path.basename(local_file_path)
-        
+
         # Добавляем временную метку для уникальности
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
         file_extension = Path(local_file_path).suffix
         object_name = f"{timestamp}_{object_name}"
-        
+
         try:
             # Определяем content type
             content_type = self._get_content_type(local_file_path)
-            
+
             # Загружаем файл
             self.client.fput_object(
                 self.bucket_name,
@@ -77,14 +77,14 @@ class MinIOClient:
                 local_file_path,
                 content_type=content_type
             )
-            
+
             logger.info(f"Successfully uploaded {local_file_path} as {object_name}")
             return object_name
-            
+
         except S3Error as e:
             logger.error(f"Error uploading file {local_file_path}: {e}")
             raise
-    
+
     def upload_data(self, data: bytes, object_name: str, content_type: str = "application/octet-stream") -> str:
         """
         Загружает данные в MinIO
@@ -100,10 +100,10 @@ class MinIOClient:
         # Добавляем временную метку для уникальности
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
         object_name = f"{timestamp}_{object_name}"
-        
+
         try:
             from io import BytesIO
-            
+
             # Загружаем данные
             self.client.put_object(
                 self.bucket_name,
@@ -112,18 +112,18 @@ class MinIOClient:
                 length=len(data),
                 content_type=content_type
             )
-            
+
             logger.info(f"Successfully uploaded data as {object_name}")
             return object_name
-            
+
         except S3Error as e:
             logger.error(f"Error uploading data as {object_name}: {e}")
             raise
-    
+
     def _get_content_type(self, file_path: str) -> str:
         """Определяет MIME тип файла по расширению"""
         extension = Path(file_path).suffix.lower()
-        
+
         content_types = {
             '.wav': 'audio/wav',
             '.mp3': 'audio/mpeg',
@@ -134,14 +134,14 @@ class MinIOClient:
             '.log': 'text/plain',
             '.txt': 'text/plain',
         }
-        
+
         return content_types.get(extension, 'application/octet-stream')
-    
+
     def get_object_url(self, object_name: str) -> str:
         """Возвращает URL для доступа к объекту"""
         protocol = "https" if self.secure else "http"
         return f"{protocol}://{self.endpoint}/{self.bucket_name}/{object_name}"
-    
+
     def list_objects(self, prefix: str = "") -> list:
         """Возвращает список объектов в бакете"""
         try:
