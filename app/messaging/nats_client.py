@@ -2,7 +2,6 @@
 Нативный асинхронный NATS клиент для использования в asyncio приложениях.
 """
 
-import asyncio
 import json
 import logging
 import os
@@ -11,6 +10,7 @@ from typing import Optional
 
 import nats
 from nats.aio.client import Client as NATSClient
+from nats.js.api import StreamConfig, StorageType, RetentionPolicy
 
 from .schemas import (
     AudioChunkMessage,
@@ -68,59 +68,42 @@ class NATSPublisher:
             max_bytes = int(os.getenv("NATS_JETSTREAM_MAX_BYTES", "3579139410"))
             max_messages = int(os.getenv("NATS_JETSTREAM_MAX_MESSAGES", "-1"))
             storage_type = os.getenv("NATS_JETSTREAM_STORAGE_TYPE", "file")
-            retention_policy = os.getenv("NATS_JETSTREAM_RETENTION_POLICY", "limits")
-            
-            # Audio stream
-            audio_stream = os.getenv("NATS_JETSTREAM_AUDIO_STREAM", "audio_stream")
-            audio_subjects = os.getenv("NATS_AUDIO_SUBJECTS", "audio.chunks,audio.completed").split(",")
-            
-            # Meetings stream  
-            meetings_stream = os.getenv("NATS_JETSTREAM_MEETINGS_STREAM", "meetings_stream")
-            meetings_subjects = os.getenv("NATS_MEETINGS_SUBJECTS", "meetings.schedule,meetings.started,meetings.ended").split(",")
-            
-            # Transcribers stream
-            transcriber_stream = os.getenv("NATS_JETSTREAM_TRANSCRIBER_STREAM", "transcriber_stream")
-            transcriber_subjects = os.getenv("NATS_TRANSCRIBER_SUBJECTS", "transcriber.request,transcriber.response").split(",")
-            
-            # Errors stream
-            errors_stream = os.getenv("NATS_JETSTREAM_ERRORS_STREAM", "error_stream")
-            errors_subjects = ["errors", "errors.audio", "errors.transcriber"]
-            
+
             # Создаем streams
             streams_config = [
                 {
-                    "name": audio_stream,
-                    "subjects": audio_subjects,
-                    "description": "Audio processing stream"
+                    "name": os.getenv("NATS_JETSTREAM_AUDIO_STREAM", "audio"),
+                    "description": "Audio processing stream",
+                    "retention_policy": RetentionPolicy.WORK_QUEUE,
                 },
                 {
-                    "name": meetings_stream, 
-                    "subjects": meetings_subjects,
-                    "description": "Meeting lifecycle stream"
+                    "name": os.getenv("NATS_JETSTREAM_MEETINGS_STREAM", "meetings"),
+                    "description": "Meeting lifecycle stream",
+                    "retention_policy": RetentionPolicy.LIMITS,
                 },
                 {
-                    "name": transcriber_stream,
-                    "subjects": transcriber_subjects,
-                    "description": "Transcription processing stream"
+                    "name": os.getenv("NATS_JETSTREAM_TRANSCRIBER_STREAM", "transcriber"),
+                    "description": "Transcription processing stream",
+                    "retention_policy": RetentionPolicy.WORK_QUEUE,
                 },
                 {
-                    "name": errors_stream,
-                    "subjects": errors_subjects,
-                    "description": "Error reporting stream"
+                    "name": os.getenv("NATS_JETSTREAM_ERRORS_STREAM", "transcriber"),
+                    "description": "Error reporting stream",
+                    "retention_policy": RetentionPolicy.LIMITS,
                 }
             ]
             
             for stream_config in streams_config:
                 try:
-                    await js.add_stream(nats.js.api.StreamConfig(
+                    await js.add_stream(StreamConfig(
                         name=stream_config["name"],
-                        subjects=stream_config["subjects"],
+                        subjects=[f"{stream_config["name"]}.*"],
                         description=stream_config["description"],
                         max_age=max_age,
                         max_bytes=max_bytes if max_bytes > 0 else None,
                         max_msgs=max_messages if max_messages > 0 else None,
-                        storage=nats.js.api.StorageType.FILE if storage_type == "file" else nats.js.api.StorageType.MEMORY,
-                        retention=nats.js.api.RetentionPolicy.LIMITS if retention_policy == "limits" else nats.js.api.RetentionPolicy.INTEREST
+                        storage=StorageType.FILE if storage_type == "file" else StorageType.MEMORY,
+                        retention=stream_config["retention_policy"],
                     ))
                     logger.info(f"Created/verified JetStream stream: {stream_config['name']}")
                 except Exception as e:
