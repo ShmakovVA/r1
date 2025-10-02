@@ -89,7 +89,7 @@ class TranscribeRequestMessage(BaseModel):
 
 class ErrorMessage(BaseModel):
     """Сообщение об ошибке"""
-    event: Literal["errors"] = "errors"
+    event: Literal["errors.audio", "errors.transcriber"]
     service: str
     meeting_id: Optional[str]
     error_code: str
