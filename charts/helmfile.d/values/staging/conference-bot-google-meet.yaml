@@ -1,0 +1,23 @@
+#### Staging values for conference-bot-google-meet
+
+# Image configuration
+image:
+  repository: 981014962261.dkr.ecr.eu-west-1.amazonaws.com/collector-common-euw1/conference-bot-google-meet
+  tag: ""
+  pullPolicy: IfNotPresent
+
+# Job configuration
+jobSuffix: "staging"
+activeDeadlineSeconds: 3600  # 1 hour for staging
+
+# External Secrets
+ExternalSecrets: "/staging/external-secret-conference-bot-google-meet-staging"
+
+# Resources
+resources:
+  limits:
+    cpu: 200m
+    memory: 200m
+  requests:
+    cpu: 100m
+    memory: 100m
