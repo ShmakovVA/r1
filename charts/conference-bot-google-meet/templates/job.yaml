@@ -1,0 +1,54 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "conference-bot-google-meet.fullname" . }}-{{ .Values.jobSuffix | default "manual" }}
+  labels:
+    {{- include "conference-bot-google-meet.labels" . | nindent 4 }}
+    app.kubernetes.io/component: bot
+    conference-bot/type: google-meet
+spec:
+  backoffLimit: 2
+  activeDeadlineSeconds: {{ .Values.activeDeadlineSeconds | default 7200 }}
+  ttlSecondsAfterFinished: 3600
+  template:
+    metadata:
+      labels:
+        {{- include "conference-bot-google-meet.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: bot
+        conference-bot/type: google-meet
+    spec:
+      restartPolicy: Never
+      serviceAccountName: {{ include "conference-bot-google-meet.serviceAccountName" . }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      containers:
+        - name: {{ .Chart.Name }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          {{- if ne .Values.ExternalSecrets "" }}
+          envFrom:
+          - secretRef:
+              name: {{ include "conference-bot-google-meet.fullname" . }}
+          {{- end }}
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            - name: chrome-profile
+              mountPath: /app/data/chrome-profile
+            - name: recordings
+              mountPath: /app/data/recordings
+      volumes:
+        - name: chrome-profile
+          emptyDir: {}
+        - name: recordings
+          emptyDir: {}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

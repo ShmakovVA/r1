@@ -1,0 +1,13 @@
+# Default values for conference-bot-google-meet
+
+# Job configuration
+jobSuffix: ""
+activeDeadlineSeconds: 7200  # 2 hours
+
+# Node selection
+nodeSelector:
+  node.kubernetes.io/lifecycle: spot
+
+# Volumes (empty by default)
+volumes: []
+volumeMounts: []

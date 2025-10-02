@@ -1,0 +1,19 @@
+helmDefaults:
+  historyMax: 5
+  createNamespace: true
+  wait: true
+  timeout: 300
+
+releases:
+  - name: "conference-bot-google-meet"
+    namespace: conference-bot-{{ requiredEnv "ENVIRONMENT_NAME" }}
+    labels:
+      chart: "conference-bot-google-meet"
+      component: "google-meet"
+      namespace: conference-bot-{{ requiredEnv "ENVIRONMENT_NAME" }}
+    chart: "../conference-bot-google-meet"
+    values:
+    - values/conference-bot-google-meet.yaml
+    - values/{{ requiredEnv "ENVIRONMENT_NAME" }}/conference-bot-google-meet.yaml
+    - image:
+        tag: {{ requiredEnv "DOCKER_TAG" }}
