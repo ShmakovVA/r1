@@ -87,7 +87,7 @@ class NATSPublisher:
                     "retention_policy": RetentionPolicy.WORK_QUEUE,
                 },
                 {
-                    "name": os.getenv("NATS_JETSTREAM_ERRORS_STREAM", "transcriber"),
+                    "name": os.getenv("NATS_JETSTREAM_ERRORS_STREAM", "errors"),
                     "description": "Error reporting stream",
                     "retention_policy": RetentionPolicy.LIMITS,
                 }
@@ -208,7 +208,7 @@ class NATSPublisher:
             error_message=error_message,
             timestamp=datetime.now(),
         )
-        await self._publish_message("errors", message.model_dump())
+        await self._publish_message("errors.audio", message.model_dump())
 
 
 # Глобальный экземпляр для использования в asyncio коде

@@ -10,7 +10,7 @@ from datetime import datetime, timedelta
 
 from playwright.async_api import async_playwright, TimeoutError as PlaywrightTimeoutError
 
-from messaging.nats_client import get_nats_publisher, init_nats, cleanup_nats
+from messaging.nats_client import init_nats
 from messaging.schemas import WhisperModel, Device, ComputeType
 from storage import MinIOClient
 
