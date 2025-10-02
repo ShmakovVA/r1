@@ -97,7 +97,7 @@ class NATSPublisher:
                 try:
                     await js.add_stream(StreamConfig(
                         name=stream_config["name"],
-                        subjects=[f"{stream_config["name"]}.*"],
+                        subjects=[f"{stream_config['name']}.*"],
                         description=stream_config["description"],
                         max_age=max_age,
                         max_bytes=max_bytes if max_bytes > 0 else None,
