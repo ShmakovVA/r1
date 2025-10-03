@@ -1,0 +1,277 @@
+asyncapi: 3.0.0
+info:
+  title: Audio Extractor Service API
+  version: 1.0.0
+  description: Service for extracting audio from meetings
+servers:
+  nats:
+    host: 'localhost:4222'
+    protocol: NATS
+    description: NATS server
+channels:
+  meetings.started:
+    address: meetings.started
+    messages:
+      publish.message:
+        $ref: '#/components/messages/meetingsStarted'
+    description: Meeting has started
+  meetings.ended:
+    address: meetings.ended
+    messages:
+      publish.message:
+        $ref: '#/components/messages/meetingsEnded'
+    description: Meeting has ended
+  audio.chunks:
+    address: audio.chunks
+    messages:
+      publish.message:
+        $ref: '#/components/messages/audioChunks'
+    description: Audio chunk uploaded
+  audio.completed:
+    address: audio.completed
+    messages:
+      publish.message:
+        $ref: '#/components/messages/audioCompleted'
+    description: All audio chunks uploaded
+  transcribe.request:
+    address: transcribe.request
+    messages:
+      publish.message:
+        $ref: '#/components/messages/transcribeRequest'
+    description: Request transcription of a meeting
+  errors.audio:
+    address: errors.audio
+    messages:
+      publish.message:
+        $ref: '#/components/messages/errorsAudio'
+    description: Error messages from services (audio)
+operations:
+  meetings.started.publish:
+    action: send
+    channel:
+      $ref: '#/channels/meetings.started'
+    messages:
+      - $ref: '#/channels/meetings.started/messages/publish.message'
+  meetings.ended.publish:
+    action: send
+    channel:
+      $ref: '#/channels/meetings.ended'
+    messages:
+      - $ref: '#/channels/meetings.ended/messages/publish.message'
+  audio.chunks.publish:
+    action: send
+    channel:
+      $ref: '#/channels/audio.chunks'
+    messages:
+      - $ref: '#/channels/audio.chunks/messages/publish.message'
+  audio.completed.publish:
+    action: send
+    channel:
+      $ref: '#/channels/audio.completed'
+    messages:
+      - $ref: '#/channels/audio.completed/messages/publish.message'
+  transcribe.request.publish:
+    action: send
+    channel:
+      $ref: '#/channels/transcribe.request'
+    messages:
+      - $ref: '#/channels/transcribe.request/messages/publish.message'
+  errors.audio.publish:
+    action: send
+    channel:
+      $ref: '#/channels/errors.audio'
+    messages:
+      - $ref: '#/channels/errors.audio/messages/publish.message'
+components:
+  messages:
+    meetingsStarted:
+      name: meetings.started
+      payload:
+        $ref: '#/components/schemas/meetingsStarted'
+    meetingsEnded:
+      name: meetings.ended
+      payload:
+        $ref: '#/components/schemas/meetingsEnded'
+    audioChunks:
+      name: audio.chunks
+      payload:
+        $ref: '#/components/schemas/audioChunks'
+    audioCompleted:
+      name: audio.completed
+      payload:
+        $ref: '#/components/schemas/audioCompleted'
+    transcribeRequest:
+      name: transcribe.request
+      payload:
+        $ref: '#/components/schemas/transcribeRequest'
+    errorsAudio:
+      name: errors.audio
+      payload:
+        $ref: '#/components/schemas/errorsAudio'
+  schemas:
+    meetingsStarted:
+      type: object
+      properties:
+        event:
+          type: string
+          enum:
+            - meetings.started
+        meeting_id:
+          type: string
+          format: uuid
+        bot_id:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+      required:
+        - event
+        - meeting_id
+        - bot_id
+        - timestamp
+    meetingsEnded:
+      type: object
+      properties:
+        event:
+          type: string
+          enum:
+            - meetings.ended
+        meeting_id:
+          type: string
+          format: uuid
+        end_time:
+          type: string
+          format: date-time
+        reason:
+          type: string
+          enum:
+            - user_left
+            - timeout
+            - error
+      required:
+        - event
+        - meeting_id
+        - end_time
+        - reason
+    audioChunks:
+      type: object
+      properties:
+        event:
+          type: string
+          enum:
+            - audio.chunks
+        meeting_id:
+          type: string
+          format: uuid
+        chunk_id:
+          type: string
+          format: uuid
+        s3_bucket:
+          type: string
+        s3_key:
+          type: string
+        start_time:
+          type: number
+          minimum: 0
+        end_time:
+          type: number
+          minimum: 0
+      required:
+        - event
+        - meeting_id
+        - chunk_id
+        - s3_bucket
+        - s3_key
+        - start_time
+        - end_time
+    audioCompleted:
+      type: object
+      properties:
+        event:
+          type: string
+          enum:
+            - audio.completed
+        meeting_id:
+          type: string
+          format: uuid
+        total_chunks:
+          type: integer
+          minimum: 1
+        duration_sec:
+          type: integer
+          minimum: 1
+      required:
+        - event
+        - meeting_id
+        - total_chunks
+        - duration_sec
+    transcribeRequest:
+      type: object
+      properties:
+        event:
+          type: string
+          enum:
+            - transcribe.request
+        meeting_id:
+          type: string
+          format: uuid
+        chunk_id:
+          type: string
+          format: uuid
+        model_config:
+          type: object
+          properties:
+            model:
+              type: string
+              enum:
+                - tiny
+                - base
+                - small
+                - medium
+                - large
+            device:
+              type: string
+              enum:
+                - cpu
+                - cuda
+            compute_type:
+              type: string
+              enum:
+                - int8
+                - float16
+                - float32
+          required:
+            - model
+            - device
+            - compute_type
+      required:
+        - event
+        - meeting_id
+        - chunk_id
+        - model_config
+    errorsAudio:
+      type: object
+      properties:
+        event:
+          type: string
+          enum:
+            - errors
+        service:
+          type: string
+        meeting_id:
+          type: string
+          format: uuid
+        error_code:
+          type: string
+        error_message:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+      required:
+        - event
+        - service
+        - meeting_id
+        - error_code
+        - error_message
+        - timestamp
