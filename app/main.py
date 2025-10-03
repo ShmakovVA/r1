@@ -269,6 +269,7 @@ async def speaker_detection():
         "downward",
     ]
     try:
+        ts = datetime.now() - timedelta(seconds=1)  # текущее время минус 1 секунда
         # Ищем имя говорящего в субтитрах используя стабильные селекторы
         speaker_found = False
         for selector in speaker_selectors:
@@ -296,7 +297,7 @@ async def speaker_detection():
                             )
                             with open(SPEAKER_LOG_FILE, "a", encoding="utf-8") as f:
                                 f.write(
-                                    f"{time.strftime('%Y-%m-%d %H:%M:%S')} - {speaker_name}\n"
+                                    f"{ts.strftime('%Y-%m-%d %H:%M:%S')} - {speaker_name}\n"
                                 )
                             speaker_found = True
                             break
@@ -310,7 +311,7 @@ async def speaker_detection():
 
         if not speaker_found:
             with open(SPEAKER_LOG_FILE, "a", encoding="utf-8") as f:
-                f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} - None\n")
+                f.write(f"{ts.strftime('%Y-%m-%d %H:%M:%S')} - None\n")
 
     except Exception as e:
         logger.warning(f"Error speaker determining: {e}")
