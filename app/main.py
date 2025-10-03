@@ -11,7 +11,7 @@ from datetime import datetime, timedelta
 from playwright.async_api import async_playwright, TimeoutError as PlaywrightTimeoutError
 
 from messaging.nats_client import init_nats
-from messaging.schemas import WhisperModel, Device, ComputeType
+from messaging.schemas import WhisperModel, Device, ComputeType, MeetingEndReason
 from storage import MinIOClient
 
 logging.basicConfig(
@@ -191,16 +191,16 @@ async def graceful_shutdown(signum, frame):
 
     # Публикуем событие завершения встречи
     if signum == 100500:
-        reason = 'finished'
+        reason = MeetingEndReason.FINISHED
     elif signum in [signal.SIGTERM, signal.SIGINT]:
-        reason = "user_left"
+        reason = MeetingEndReason.INTERRUPTED
     else:
-        reason = "timeout"
+        reason = MeetingEndReason.TIMEOUT
 
     await nats_publisher.publish_meeting_ended(
         meeting_id=MEET_ID,
         end_time=datetime.now(),
-        reason=reason
+        reason=reason.value
     )
     logger.info(f"Published meeting ended event: {reason}")
 

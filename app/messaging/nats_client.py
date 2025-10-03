@@ -84,7 +84,7 @@ class NATSPublisher:
                 {
                     "name": os.getenv("NATS_JETSTREAM_TRANSCRIBER_STREAM", "transcriber"),
                     "description": "Transcription processing stream",
-                    "retention_policy": RetentionPolicy.WORK_QUEUE,
+                    "retention_policy": RetentionPolicy.LIMITS,
                 },
                 {
                     "name": os.getenv("NATS_JETSTREAM_ERRORS_STREAM", "errors"),
@@ -144,7 +144,7 @@ class NATSPublisher:
         )
         await self._publish_message("meetings.started", message.model_dump())
 
-    async def publish_meeting_ended(self, meeting_id: str, end_time: datetime = None, reason: str = "user_left"):
+    async def publish_meeting_ended(self, meeting_id: str, end_time: datetime = None, reason: str = "interrupted"):
         """Публикует событие завершения встречи"""
         if end_time is None:
             end_time = datetime.now()

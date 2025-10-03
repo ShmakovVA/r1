@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 
 class MeetingEndReason(str, Enum):
     """Причины завершения встречи"""
-    USER_LEFT = "user_left"
+    INTERRUPTED = "interrupted"
     TIMEOUT = "timeout"
     FINISHED = "finished"
 

@@ -145,7 +145,7 @@ components:
         reason:
           type: string
           enum:
-            - user_left
+            - interrupted
             - timeout
             - finished
       required:
