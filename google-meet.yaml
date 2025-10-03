@@ -147,7 +147,7 @@ components:
           enum:
             - user_left
             - timeout
-            - error
+            - finished
       required:
         - event
         - meeting_id
@@ -215,10 +215,7 @@ components:
         meeting_id:
           type: string
           format: uuid
-        chunk_id:
-          type: string
-          format: uuid
-        model_config:
+        config:
           type: object
           properties:
             model:
@@ -247,15 +244,14 @@ components:
       required:
         - event
         - meeting_id
-        - chunk_id
-        - model_config
+        - config
     errorsAudio:
       type: object
       properties:
         event:
           type: string
           enum:
-            - errors
+            - errors.audio
         service:
           type: string
         meeting_id:
@@ -271,7 +267,6 @@ components:
       required:
         - event
         - service
-        - meeting_id
         - error_code
         - error_message
         - timestamp
