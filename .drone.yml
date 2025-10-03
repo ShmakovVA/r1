@@ -1,0 +1,165 @@
+kind: pipeline
+type: kubernetes
+name: conference-bot-google-meet
+
+resources:
+  requests:
+    cpu: 1470
+
+trigger:
+  branch:
+    # - develop
+    - staging
+    # - main
+
+environment:
+  DOCKER_IMAGE: 981014962261.dkr.ecr.eu-west-1.amazonaws.com/collector-common-euw1/conference-bot-google-meet
+  AWS_REGION: eu-west-1
+  DOCKER_BUILDKIT: 1
+  COMPOSE_DOCKER_CLI_BUILD: 1
+
+steps:
+  - name: build
+    image: public.ecr.aws/u9z6h3i6/docker:20.10.2-tools
+    volumes:
+      - name: dockersock
+        path: /var/run
+    commands:
+      # check if docker socket is running
+      - until docker info; do sleep 5; done  1>/dev/null
+      # login to aws ect
+      - aws ecr get-login-password --region $$AWS_REGION | docker login --username AWS --password-stdin $$DOCKER_IMAGE
+      # pull last image from aws ecr. this image will be used as docker build cache
+      - export DOCKER_CACHE_TAG=${DRONE_COMMIT_BRANCH}-cache
+      - export DOCKER_TAG=${DRONE_COMMIT_BRANCH}-${DRONE_COMMIT_SHA:0:8}
+      - docker build --target production
+        --cache-from $$DOCKER_IMAGE:$$DOCKER_CACHE_TAG
+        -t $$DOCKER_IMAGE:$$DOCKER_CACHE_TAG
+        -t $$DOCKER_IMAGE:$$DOCKER_TAG
+        .
+      - docker push --all-tags $$DOCKER_IMAGE
+    when:
+      branch:
+        # - develop
+        - staging
+        # - main
+      event:
+        - push
+
+  - name: deploy
+    image: ghcr.io/helmfile/helmfile:v0.155.0
+    commands:
+      - which jq || apk add jq
+      - export DOCKER_TAG=${DRONE_COMMIT_BRANCH}-${DRONE_COMMIT_SHA:0:8}
+      - >
+        case "$DRONE_COMMIT_BRANCH" in
+          develop)
+            export ENVIRONMENT_NAME=dev
+            export NAMESPACE=dev
+            echo "Deploying to dev"
+            ;;
+          staging)
+            export ENVIRONMENT_NAME=staging
+            export NAMESPACE=staging
+            echo "Deploying to staging"
+            ;;
+          main)
+            export ENVIRONMENT_NAME=prod
+            export NAMESPACE=prod
+            echo "Deploying to prod"
+            ;;
+        esac
+      - bash charts/pending-rollback-script.sh
+      - helmfile -f charts/helmfile.d sync || export EXIT_CODE=$?
+      - |
+        if [ "$EXIT_CODE" != "" ]; then
+          FAILED_RELEASES=$(helm ls -n $NAMESPACE --failed --output json | jq -r '.[] | select(.chart | startswith("botfarm")) | .name')
+          if [ -n "$FAILED_RELEASES" ]; then
+            PODS=$(kubectl get po -n $NAMESPACE -l "app.kubernetes.io/instance in ($FAILED_RELEASES)" -l "version in ($$DOCKER_TAG)" --field-selector=status.phase!=Running | tail -n +2 | awk '{print $1}')
+            if [ -n "$PODS" ]; then
+              echo "------------------------------------------------------------------"
+              echo ""
+              echo "FAILED PODS"
+              echo "$PODS"
+              echo ""
+              echo "LOGS OF FAILED PODS"
+              echo "$PODS" | while IFS= read -r pod ; do
+                echo "------------------------------------------------------------------"
+                echo "logs of $pod:"
+                kubectl -n $NAMESPACE logs --ignore-errors=true $pod
+              done || true
+              echo ""
+              echo "EVENTS OF FAILED PODS"
+              echo "$PODS" | while IFS= read -r pod ; do
+                echo "$pod:"
+                kubectl get event --namespace $NAMESPACE --field-selector involvedObject.name=$pod
+              done
+              exit 1
+            else
+              echo "------------------------------------------------------------------"
+              echo "No failed pods found."
+              exit 1
+            fi
+          else
+            echo "------------------------------------------------------------------"
+            echo "No failed releases found."
+            exit 1
+          fi
+        fi
+    when:
+      branch:
+        - staging
+        - main
+      event:
+        - push
+    depends_on:
+      - build 
+
+#   - name: deploy-docker
+#     image: public.ecr.aws/u9z6h3i6/alpine-ssh:latest
+#     environment:
+#       DEVELOP_SSH_PRIVATE_KEY:
+#         from_secret: DEVELOP_SSH_PRIVATE_KEY
+#       DEVELOP_SERVER_PORT: "22"
+#       DEVELOP_SERVER_HOST: "enji@develop.enji.ai"
+#     commands:
+#       - set -e
+#       - export DOCKER_TAG=${DRONE_COMMIT_BRANCH}-${DRONE_COMMIT_SHA:0:8}
+#       - mkdir -p ~/.ssh && echo "$${DEVELOP_SSH_PRIVATE_KEY}" > ~/.ssh/id_ed25519
+#       - chmod 600 ~/.ssh/id_ed25519
+#       - eval "$(ssh-agent -s)"
+#       - ssh-add ~/.ssh/id_ed25519
+#       - ssh-keyscan -H develop.enji.ai >> ~/.ssh/known_hosts
+#       - ssh -p $${DEVELOP_SERVER_PORT} -T $${DEVELOP_SERVER_HOST} "cd /opt/docker-compose-enji && sed -i 's/^${DRONE_REPO_NAME} = .*/${DRONE_REPO_NAME} = \"'$${DOCKER_TAG}'\"/g' versions.toml"
+#       - ssh -p $${DEVELOP_SERVER_PORT} -T $${DEVELOP_SERVER_HOST} "cd /opt/docker-compose-enji && ./stop-enji.py"
+#       - ssh -p $${DEVELOP_SERVER_PORT} -T $${DEVELOP_SERVER_HOST} "docker ps -a --filter "name=.*-update" --format "{{.ID}}" | xargs -r docker rm" # remove old/trailing update containers
+#       - ssh -p $${DEVELOP_SERVER_PORT} -T $${DEVELOP_SERVER_HOST} "cd /opt/docker-compose-enji && exit_code=0; ./setup-enji.py -y -u || exit_code=\$?; if (( exit_code == 42 )); then ./setup-enji.py -y -u; elif (( exit_code != 0 )); then exit \$exit_code; fi"
+#       - ssh -p $${DEVELOP_SERVER_PORT} -T $${DEVELOP_SERVER_HOST} "cd /opt/docker-compose-enji && ./start-enji.py"
+#     when:
+#       branch:
+#         - develop
+#       event:
+#         - push
+#     depends_on:
+#       - build
+
+# services:
+#   - name: docker
+#     image: docker:dind
+#     privileged: true
+#     volumes:
+#       - name: dockersock
+#         path: /var/run
+
+# volumes:
+#   - name: dockersock
+#     temp: {}
+
+node_selector:
+  purpose: ci
+
+tolerations:
+  - key: "purpose"
+    operator: "Equal"
+    value: "ci"
+    effect: "NoSchedule"

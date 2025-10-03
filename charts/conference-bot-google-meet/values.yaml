@@ -1,0 +1,39 @@
+# Default values for conference-bot-google-meet.
+
+image:
+  repository: 981014962261.dkr.ecr.eu-west-1.amazonaws.com/collector-common-euw1/conference-bot-google-meet
+  pullPolicy: IfNotPresent
+  tag: ""
+
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+
+# Job settings
+jobSuffix: "manual"
+activeDeadlineSeconds: 7200
+
+# ServiceAccount
+serviceAccount:
+  create: true
+  annotations: {}
+  name: ""
+
+# Resources
+resources: {}
+
+# Volumes
+volumes: []
+volumeMounts: []
+
+# Affinity
+affinity: {}
+tolerations: []
+nodeSelector: {}
+
+# External Secrets
+ExternalSecrets: ""
+
+# Security
+securityContext: {}
+podSecurityContext: {}
