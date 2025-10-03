@@ -2,7 +2,6 @@ import logging
 import os
 from datetime import datetime
 from pathlib import Path
-from typing import Optional
 
 from minio import Minio
 from minio.error import S3Error
@@ -26,7 +25,7 @@ class MinIOClient:
             self.endpoint,
             access_key=self.access_key,
             secret_key=self.secret_key,
-            secure=self.secure
+            secure=self.secure,
         )
 
         # Создаем бакет если его нет
@@ -44,14 +43,16 @@ class MinIOClient:
             logger.error(f"Error creating bucket {self.bucket_name}: {e}")
             raise
 
-    def upload_file(self, local_file_path: str, folder_name: str, object_name: Optional[str] = None) -> str:
+    def upload_file(
+        self, local_file_path: str, folder_name: str, object_name: str | None = None
+    ) -> str:
         """
         Загружает файл в MinIO
-        
+
         Args:
             local_file_path: Путь к локальному файлу
             object_name: Имя объекта в MinIO (если не указано, используется имя файла)
-            
+
         Returns:
             Имя загруженного объекта
         """
@@ -74,7 +75,7 @@ class MinIOClient:
                 self.bucket_name,
                 object_name,
                 local_file_path,
-                content_type=content_type
+                content_type=content_type,
             )
 
             logger.info(f"Successfully uploaded {local_file_path} as {object_name}")
@@ -84,15 +85,20 @@ class MinIOClient:
             logger.error(f"Error uploading file {local_file_path}: {e}")
             raise
 
-    def upload_data(self, data: bytes, object_name: str, content_type: str = "application/octet-stream") -> str:
+    def upload_data(
+        self,
+        data: bytes,
+        object_name: str,
+        content_type: str = "application/octet-stream",
+    ) -> str:
         """
         Загружает данные в MinIO
-        
+
         Args:
             data: Данные для загрузки
             object_name: Имя объекта в MinIO
             content_type: MIME тип содержимого
-            
+
         Returns:
             Имя загруженного объекта
         """
@@ -109,7 +115,7 @@ class MinIOClient:
                 object_name,
                 BytesIO(data),
                 length=len(data),
-                content_type=content_type
+                content_type=content_type,
             )
 
             logger.info(f"Successfully uploaded data as {object_name}")
@@ -124,17 +130,17 @@ class MinIOClient:
         extension = Path(file_path).suffix.lower()
 
         content_types = {
-            '.wav': 'audio/wav',
-            '.mp3': 'audio/mpeg',
-            '.mp4': 'video/mp4',
-            '.png': 'image/png',
-            '.jpg': 'image/jpeg',
-            '.jpeg': 'image/jpeg',
-            '.log': 'text/plain',
-            '.txt': 'text/plain',
+            ".wav": "audio/wav",
+            ".mp3": "audio/mpeg",
+            ".mp4": "video/mp4",
+            ".png": "image/png",
+            ".jpg": "image/jpeg",
+            ".jpeg": "image/jpeg",
+            ".log": "text/plain",
+            ".txt": "text/plain",
         }
 
-        return content_types.get(extension, 'application/octet-stream')
+        return content_types.get(extension, "application/octet-stream")
 
     def get_object_url(self, object_name: str) -> str:
         """Возвращает URL для доступа к объекту"""

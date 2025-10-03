@@ -6,21 +6,20 @@ import json
 import logging
 import os
 from datetime import datetime
-from typing import Optional
 
 import nats
 from nats.aio.client import Client as NATSClient
-from nats.js.api import StreamConfig, StorageType, RetentionPolicy
+from nats.js.api import RetentionPolicy, StorageType, StreamConfig
 
 from .schemas import (
     AudioChunkMessage,
     AudioCompletedMessage,
     ErrorMessage,
     MeetingEndedMessage,
-    MeetingStartedMessage,
-    TranscribeRequestMessage,
-    ModelConfig,
     MeetingEndReason,
+    MeetingStartedMessage,
+    ModelConfig,
+    TranscribeRequestMessage,
 )
 
 logger = logging.getLogger(__name__)
@@ -31,10 +30,12 @@ class NATSPublisher:
 
     def __init__(self):
         self.nats_url = os.getenv("NATS_HOSTS", "nats://localhost:4222")
-        self.nats_client: Optional[NATSClient] = None
-        
+        self.nats_client: NATSClient | None = None
+
         # JetStream настройки
-        self.jetstream_enabled = os.getenv("NATS_JETSTREAM_ENABLED", "true").lower() == "true"
+        self.jetstream_enabled = (
+            os.getenv("NATS_JETSTREAM_ENABLED", "true").lower() == "true"
+        )
 
     async def connect(self) -> None:
         """Подключается к NATS серверу асинхронно"""
@@ -46,16 +47,18 @@ class NATSPublisher:
                 verbose=False,
                 allow_reconnect=True,
                 max_reconnect_attempts=10,
-                reconnect_time_wait=2
+                reconnect_time_wait=2,
             )
-            
+
             # Если JetStream включен, настраиваем его
             if self.jetstream_enabled:
                 js = self.nats_client.jetstream()
                 await self._setup_jetstream_streams(js)
-            
-            logger.info(f"Connected to NATS server at {self.nats_url} (JetStream: {self.jetstream_enabled})")
-            
+
+            logger.info(
+                f"Connected to NATS server at {self.nats_url} (JetStream: {self.jetstream_enabled})"
+            )
+
         except Exception as e:
             logger.error(f"Failed to connect to NATS server: {e}")
             raise
@@ -82,7 +85,9 @@ class NATSPublisher:
                     "retention_policy": RetentionPolicy.LIMITS,
                 },
                 {
-                    "name": os.getenv("NATS_JETSTREAM_TRANSCRIBER_STREAM", "transcriber"),
+                    "name": os.getenv(
+                        "NATS_JETSTREAM_TRANSCRIBER_STREAM", "transcriber"
+                    ),
                     "description": "Transcription processing stream",
                     "retention_policy": RetentionPolicy.LIMITS,
                 },
@@ -90,25 +95,35 @@ class NATSPublisher:
                     "name": os.getenv("NATS_JETSTREAM_ERRORS_STREAM", "errors"),
                     "description": "Error reporting stream",
                     "retention_policy": RetentionPolicy.LIMITS,
-                }
+                },
             ]
-            
+
             for stream_config in streams_config:
                 try:
-                    await js.add_stream(StreamConfig(
-                        name=stream_config["name"],
-                        subjects=[f"{stream_config['name']}.*"],
-                        description=stream_config["description"],
-                        max_age=max_age,
-                        max_bytes=max_bytes if max_bytes > 0 else None,
-                        max_msgs=max_messages if max_messages > 0 else None,
-                        storage=StorageType.FILE if storage_type == "file" else StorageType.MEMORY,
-                        retention=stream_config["retention_policy"],
-                    ))
-                    logger.info(f"Created/verified JetStream stream: {stream_config['name']}")
+                    await js.add_stream(
+                        StreamConfig(
+                            name=stream_config["name"],
+                            subjects=[f"{stream_config['name']}.*"],
+                            description=stream_config["description"],
+                            max_age=max_age,
+                            max_bytes=max_bytes if max_bytes > 0 else None,
+                            max_msgs=max_messages if max_messages > 0 else None,
+                            storage=(
+                                StorageType.FILE
+                                if storage_type == "file"
+                                else StorageType.MEMORY
+                            ),
+                            retention=stream_config["retention_policy"],
+                        )
+                    )
+                    logger.info(
+                        f"Created/verified JetStream stream: {stream_config['name']}"
+                    )
                 except Exception as e:
-                    logger.debug(f"Stream {stream_config['name']} might already exist: {e}")
-                    
+                    logger.debug(
+                        f"Stream {stream_config['name']} might already exist: {e}"
+                    )
+
         except Exception as e:
             logger.warning(f"Failed to setup JetStream streams: {e}")
 
@@ -122,7 +137,9 @@ class NATSPublisher:
     async def _publish_message(self, subject: str, message: dict) -> None:
         """Публикует сообщение в NATS"""
         if not self.nats_client:
-            logger.warning(f"NATS client not connected, skipping message publication to {subject}")
+            logger.warning(
+                f"NATS client not connected, skipping message publication to {subject}"
+            )
             return
 
         try:
@@ -132,11 +149,13 @@ class NATSPublisher:
         except Exception as e:
             logger.error(f"Failed to publish message to {subject}: {e}")
 
-    async def publish_meeting_started(self, meeting_id: str, bot_id: str, timestamp: datetime = None):
+    async def publish_meeting_started(
+        self, meeting_id: str, bot_id: str, timestamp: datetime = None
+    ):
         """Публикует событие начала встречи"""
         if timestamp is None:
             timestamp = datetime.now()
-        
+
         message = MeetingStartedMessage(
             meeting_id=meeting_id,
             bot_id=bot_id,
@@ -144,11 +163,13 @@ class NATSPublisher:
         )
         await self._publish_message("meetings.started", message.model_dump())
 
-    async def publish_meeting_ended(self, meeting_id: str, end_time: datetime = None, reason: str = "interrupted"):
+    async def publish_meeting_ended(
+        self, meeting_id: str, end_time: datetime = None, reason: str = "interrupted"
+    ):
         """Публикует событие завершения встречи"""
         if end_time is None:
             end_time = datetime.now()
-        
+
         message = MeetingEndedMessage(
             meeting_id=meeting_id,
             end_time=end_time,
@@ -176,7 +197,9 @@ class NATSPublisher:
         )
         await self._publish_message("audio.chunks", message.model_dump())
 
-    async def publish_audio_completed(self, meeting_id: str, total_chunks: int, duration_sec: int):
+    async def publish_audio_completed(
+        self, meeting_id: str, total_chunks: int, duration_sec: int
+    ):
         """Публикует событие завершения загрузки всех аудио чанков"""
         message = AudioCompletedMessage(
             meeting_id=meeting_id,
@@ -196,7 +219,7 @@ class NATSPublisher:
     async def publish_error(
         self,
         service: str,
-        meeting_id: Optional[str],
+        meeting_id: str | None,
         error_code: str,
         error_message: str,
     ):
@@ -212,7 +235,7 @@ class NATSPublisher:
 
 
 # Глобальный экземпляр для использования в asyncio коде
-_nats_publisher: Optional[NATSPublisher] = None
+_nats_publisher: NATSPublisher | None = None
 
 
 async def get_nats_publisher() -> NATSPublisher:

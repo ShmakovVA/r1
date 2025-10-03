@@ -4,13 +4,14 @@ Pydantic модели для сообщений NATS в соответствии
 
 from datetime import datetime
 from enum import Enum
-from typing import Optional, Literal
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
 
 class MeetingEndReason(str, Enum):
     """Причины завершения встречи"""
+
     INTERRUPTED = "interrupted"
     TIMEOUT = "timeout"
     FINISHED = "finished"
@@ -18,6 +19,7 @@ class MeetingEndReason(str, Enum):
 
 class WhisperModel(str, Enum):
     """Модели Whisper для транскрипции"""
+
     TINY = "tiny"
     BASE = "base"
     SMALL = "small"
@@ -27,12 +29,14 @@ class WhisperModel(str, Enum):
 
 class Device(str, Enum):
     """Устройства для вычислений"""
+
     CPU = "cpu"
     CUDA = "cuda"
 
 
 class ComputeType(str, Enum):
     """Типы вычислений"""
+
     INT8 = "int8"
     FLOAT16 = "float16"
     FLOAT32 = "float32"
@@ -40,6 +44,7 @@ class ComputeType(str, Enum):
 
 class ModelConfig(BaseModel):
     """Конфигурация модели для транскрипции"""
+
     model: WhisperModel
     device: Device
     compute_type: ComputeType
@@ -47,6 +52,7 @@ class ModelConfig(BaseModel):
 
 class MeetingStartedMessage(BaseModel):
     """Сообщение о начале встречи"""
+
     event: Literal["meetings.started"] = "meetings.started"
     meeting_id: str
     bot_id: str
@@ -55,6 +61,7 @@ class MeetingStartedMessage(BaseModel):
 
 class MeetingEndedMessage(BaseModel):
     """Сообщение о завершении встречи"""
+
     event: Literal["meetings.ended"] = "meetings.ended"
     meeting_id: str
     end_time: datetime
@@ -63,6 +70,7 @@ class MeetingEndedMessage(BaseModel):
 
 class AudioChunkMessage(BaseModel):
     """Сообщение о загруженном аудио чанке"""
+
     event: Literal["audio.chunks"] = "audio.chunks"
     meeting_id: str
     chunk_id: str
@@ -74,6 +82,7 @@ class AudioChunkMessage(BaseModel):
 
 class AudioCompletedMessage(BaseModel):
     """Сообщение о завершении загрузки всех аудио чанков"""
+
     event: Literal["audio.completed"] = "audio.completed"
     meeting_id: str
     total_chunks: int = Field(ge=1)
@@ -82,6 +91,7 @@ class AudioCompletedMessage(BaseModel):
 
 class TranscribeRequestMessage(BaseModel):
     """Запрос на транскрипцию встречи"""
+
     event: Literal["transcribe.request"] = "transcribe.request"
     meeting_id: str
     config: ModelConfig
@@ -89,9 +99,10 @@ class TranscribeRequestMessage(BaseModel):
 
 class ErrorMessage(BaseModel):
     """Сообщение об ошибке"""
+
     event: Literal["errors.audio", "errors.transcriber"]
     service: str
-    meeting_id: Optional[str]
+    meeting_id: str | None
     error_code: str
     error_message: str
     timestamp: datetime

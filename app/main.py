@@ -8,16 +8,18 @@ import tempfile
 import time
 from datetime import datetime, timedelta
 
-from playwright.async_api import async_playwright, TimeoutError as PlaywrightTimeoutError
-
 from messaging.nats_client import init_nats
-from messaging.schemas import WhisperModel, Device, ComputeType, MeetingEndReason
+from messaging.schemas import ComputeType, Device, MeetingEndReason, WhisperModel
+from playwright.async_api import TimeoutError as PlaywrightTimeoutError
+from playwright.async_api import (
+    async_playwright,
+)
 from storage import MinIOClient
 
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s [%(levelname)s] %(message)s",
-    handlers=[logging.StreamHandler(sys.stdout)]
+    handlers=[logging.StreamHandler(sys.stdout)],
 )
 
 logger = logging.getLogger(__name__)
@@ -39,7 +41,9 @@ def get_meeting_url():
         return url
 
     # Если ничего не найдено
-    logger.error("No meeting URL provided! Use MEET_URL environment variable or command line argument")
+    logger.error(
+        "No meeting URL provided! Use MEET_URL environment variable or command line argument"
+    )
     sys.exit(1)
 
 
@@ -54,7 +58,9 @@ def get_meeting_timeout():
 
             if ":" in meeting_end_time and len(meeting_end_time) <= 5:
                 # Формат "HH:MM" - считаем что это сегодня
-                end_time = datetime.strptime(f"{now.date()} {meeting_end_time}", "%Y-%m-%d %H:%M")
+                end_time = datetime.strptime(
+                    f"{now.date()} {meeting_end_time}", "%Y-%m-%d %H:%M"
+                )
                 # Если время уже прошло сегодня, считаем что это завтра
                 if end_time <= now:
                     end_time += timedelta(days=1)
@@ -66,12 +72,16 @@ def get_meeting_timeout():
                 end_time = datetime.strptime(meeting_end_time, "%Y-%m-%d %H:%M")
 
             timeout_seconds = max(0, int((end_time - now).total_seconds()))
-            logger.info(f"Meeting end time: {end_time}, timeout: {timeout_seconds} seconds")
+            logger.info(
+                f"Meeting end time: {end_time}, timeout: {timeout_seconds} seconds"
+            )
             return timeout_seconds
 
         except ValueError as e:
             logger.warning(f"Invalid MEETING_END_TIME format '{meeting_end_time}': {e}")
-            logger.warning("Supported formats: 'HH:MM', 'YYYY-MM-DD HH:MM', 'YYYY-MM-DDTHH:MM'")
+            logger.warning(
+                "Supported formats: 'HH:MM', 'YYYY-MM-DD HH:MM', 'YYYY-MM-DDTHH:MM'"
+            )
 
     # Значение по умолчанию - 1 час
     logger.info(f"Using default timeout: {MAX_MEETING_WAIT_SECONDS} seconds")
@@ -111,7 +121,9 @@ async def upload_files_to_minio():
     try:
         # Загружаем основной аудиофайл
         if os.path.exists(OUTPUT_FILE) and os.path.getsize(OUTPUT_FILE) > 0:
-            object_name = minio_client.upload_file(OUTPUT_FILE, f"{PROJECT}/{MEETING_TITLE}", f"{MEET_ID}.wav")
+            object_name = minio_client.upload_file(
+                OUTPUT_FILE, f"{PROJECT}/{MEETING_TITLE}", f"{MEET_ID}.wav"
+            )
             uploaded_files.append(f"Audio: {object_name}")
             logger.info(f"Uploaded audio file: {object_name}")
 
@@ -131,13 +143,17 @@ async def upload_files_to_minio():
             await nats_publisher.publish_audio_completed(
                 meeting_id=MEET_ID,
                 total_chunks=audio_chunks_count,
-                duration_sec=int(os.path.getsize(OUTPUT_FILE) / (16000 * 2))  # 2 bytes per sample
+                duration_sec=int(
+                    os.path.getsize(OUTPUT_FILE) / (16000 * 2)
+                ),  # 2 bytes per sample
             )
             logger.info(f"Published audio completed event: {audio_chunks_count} chunks")
 
         # Загружаем лог спикеров
         if os.path.exists(SPEAKER_LOG_FILE) and os.path.getsize(SPEAKER_LOG_FILE) > 0:
-            object_name = minio_client.upload_file(SPEAKER_LOG_FILE, f"{PROJECT}/{MEETING_TITLE}", f"{MEET_ID}.log")
+            object_name = minio_client.upload_file(
+                SPEAKER_LOG_FILE, f"{PROJECT}/{MEETING_TITLE}", f"{MEET_ID}.log"
+            )
             uploaded_files.append(f"Speaker log: {object_name}")
             logger.info(f"Uploaded speaker log: {object_name}")
 
@@ -145,7 +161,9 @@ async def upload_files_to_minio():
         for screenshot_file in os.listdir(SCREENSHOTS_DIR):
             screenshot_path = os.path.join(SCREENSHOTS_DIR, screenshot_file)
             if os.path.exists(screenshot_path) and os.path.getsize(screenshot_path) > 0:
-                object_name = minio_client.upload_file(screenshot_path, f"{PROJECT}/{MEETING_TITLE}", screenshot_file)
+                object_name = minio_client.upload_file(
+                    screenshot_path, f"{PROJECT}/{MEETING_TITLE}", screenshot_file
+                )
                 uploaded_files.append(f"Screenshot: {object_name}")
                 logger.info(f"Uploaded screenshot: {object_name}")
 
@@ -156,12 +174,13 @@ async def upload_files_to_minio():
             service="meeting_bot",
             meeting_id=MEET_ID,
             error_code="UPLOAD_ERROR",
-            error_message=str(e)
+            error_message=str(e),
         )
 
     # Очищаем временные файлы
     try:
         import shutil
+
         shutil.rmtree(TEMP_DIR)
         logger.info(f"Cleaned up temporary directory: {TEMP_DIR}")
     except Exception as e:
@@ -186,7 +205,7 @@ async def graceful_shutdown(signum, frame):
             "model": WhisperModel.MEDIUM,
             "device": Device.CPU,
             "compute_type": ComputeType.INT8,
-        }
+        },
     )
 
     # Публикуем событие завершения встречи
@@ -198,9 +217,7 @@ async def graceful_shutdown(signum, frame):
         reason = MeetingEndReason.TIMEOUT
 
     await nats_publisher.publish_meeting_ended(
-        meeting_id=MEET_ID,
-        end_time=datetime.now(),
-        reason=reason.value
+        meeting_id=MEET_ID, end_time=datetime.now(), reason=reason.value
     )
     logger.info(f"Published meeting ended event: {reason}")
 
@@ -225,21 +242,31 @@ async def graceful_shutdown(signum, frame):
     sys.exit(0)
 
 
-
 async def speaker_detection():
     global speaker_found
     if shutting_down:
         return
     speaker_found = False
-    
+
     speaker_selectors = [
         # Ищем в области субтитров по aria-label
         'div[aria-label="Captions"]',
         'div[role="region"][aria-label*="aptions"]',
     ]
     strange_words = [
-        'hello', 'привет', 'субтитр', 'caption', 'arrow', 'down',
-        'перейти', 'go to', '.', '!', '?', 'вниз', 'downward'
+        "hello",
+        "привет",
+        "субтитр",
+        "caption",
+        "arrow",
+        "down",
+        "перейти",
+        "go to",
+        ".",
+        "!",
+        "?",
+        "вниз",
+        "downward",
     ]
     try:
         # Ищем имя говорящего в субтитрах используя стабильные селекторы
@@ -257,12 +284,20 @@ async def speaker_detection():
                         speaker_name = (await span.inner_text()).strip()
                         # Фильтруем: имя должно быть коротким и не содержать речь
                         is_good_length = 2 <= len(speaker_name) <= 30
-                        any_strange_word = any(word in speaker_name.lower() for word in strange_words)
-                        logger.info(f"{is_good_length=} {speaker_name=} {any_strange_word=}")
+                        any_strange_word = any(
+                            word in speaker_name.lower() for word in strange_words
+                        )
+                        logger.info(
+                            f"{is_good_length=} {speaker_name=} {any_strange_word=}"
+                        )
                         if speaker_name and is_good_length and not any_strange_word:
-                            logger.info(f"Speaker detected from captions ({selector}): '{speaker_name}'")
+                            logger.info(
+                                f"Speaker detected from captions ({selector}): '{speaker_name}'"
+                            )
                             with open(SPEAKER_LOG_FILE, "a", encoding="utf-8") as f:
-                                f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} - {speaker_name}\n")
+                                f.write(
+                                    f"{time.strftime('%Y-%m-%d %H:%M:%S')} - {speaker_name}\n"
+                                )
                             speaker_found = True
                             break
 
@@ -309,8 +344,10 @@ async def wait_for_ending_text(page, texts, timeout_ms, check_interval=500):
         if shutting_down:
             logger.info("Shutdown requested, exiting wait loop")
             return None
-            
-        raise PlaywrightTimeoutError(f"None of the texts appeared within {timeout_s} seconds")
+
+        raise PlaywrightTimeoutError(
+            f"None of the texts appeared within {timeout_s} seconds"
+        )
     except Exception as e:
         # Если страница закрыта (например, при graceful_shutdown), это нормально
         if "Target page, context or browser has been closed" in str(e):
@@ -322,7 +359,7 @@ async def wait_for_ending_text(page, texts, timeout_ms, check_interval=500):
 async def enter_name():
     try:
         await page.locator('input[aria-label="Your name"]').type(BOT_NAME)
-    except:
+    except Exception:
         logger.error("Could not find Input")
 
 
@@ -330,11 +367,11 @@ async def join():
     try:
         await page.locator("text=Join now").click()
         logger.info("Found Join now")
-    except:
+    except Exception:
         try:
             await page.locator("text=Ask to join").click()
             logger.info("Found Ask to join")
-        except:
+        except Exception:
             logger.info("Can't find Join button")
 
 
@@ -390,21 +427,30 @@ async def wait_for_join_and_captions_on():
 def start_record():
     global ffmpeg_proc
     # Старт записи через ffmpeg на системный монитор PulseAudio
-    ffmpeg_proc = subprocess.Popen([
-        "ffmpeg",
-        "-y",  # перезаписывать файл без вопросов
-        "-f", "pulse",  # источник PulseAudio
-        "-i", "vsink.monitor",  # монитор системного звука
-        "-ac", "1",  # 1 канал (моно)
-        "-ar", "16000",  # частота дискретизации 16 kHz — стандарт для распознавания речи
-        "-sample_fmt", "s16",  # 16-bit PCM
-        OUTPUT_FILE
-    ])
+    ffmpeg_proc = subprocess.Popen(
+        [
+            "ffmpeg",
+            "-y",  # перезаписывать файл без вопросов
+            "-f",
+            "pulse",  # источник PulseAudio
+            "-i",
+            "vsink.monitor",  # монитор системного звука
+            "-ac",
+            "1",  # 1 канал (моно)
+            "-ar",
+            "16000",  # частота дискретизации 16 kHz — стандарт для распознавания речи
+            "-sample_fmt",
+            "s16",  # 16-bit PCM
+            OUTPUT_FILE,
+        ]
+    )
 
 
 async def wait_for_end():
     try:
-        _ = await wait_for_ending_text(page, TEXTS_FOR_MEETING_ENDED, MEETING_TIMEOUT_SECONDS * 1000)
+        _ = await wait_for_ending_text(
+            page, TEXTS_FOR_MEETING_ENDED, MEETING_TIMEOUT_SECONDS * 1000
+        )
         logger.info("Meeting ended detected")
     except PlaywrightTimeoutError:
         logger.warning("Timeout reached while waiting for meeting to end")
@@ -415,10 +461,10 @@ async def wait_for_end():
 async def main():
     """Асинхронная главная функция"""
     global nats_publisher, browser, page, shutting_down
-    
+
     # Инициализируем NATS
     nats_publisher = await init_nats()
-    
+
     async with async_playwright() as p:
         try:
             logger.info("Connecting Chrome...")
@@ -427,44 +473,51 @@ async def main():
             page = await context.new_page()
             await page.goto(MEET_URL)
 
-            if shutting_down: return
+            if shutting_down:
+                return
             logger.info("Entered to Chrome...")
             await page.screenshot(path=os.path.join(SCREENSHOTS_DIR, "1.png"))
 
-            if shutting_down: return
+            if shutting_down:
+                return
             logger.info("Filling name to join...")
             await enter_name()
             await page.screenshot(path=os.path.join(SCREENSHOTS_DIR, "2.png"))
 
-            if shutting_down: return
+            if shutting_down:
+                return
             logger.info("Asking to join...")
             await join()
             await page.screenshot(path=os.path.join(SCREENSHOTS_DIR, "3.png"))
 
-            if shutting_down: return
+            if shutting_down:
+                return
             logger.info("Waiting for join approving...")
             await wait_for_join_and_captions_on()
             await page.screenshot(path=os.path.join(SCREENSHOTS_DIR, "4.png"))
 
-            if shutting_down: return
+            if shutting_down:
+                return
             logger.info("Recording started...")
             start_record()
 
-            if shutting_down: return
+            if shutting_down:
+                return
             logger.info(f"Publising meeting started event: {MEET_ID}")
             await nats_publisher.publish_meeting_started(
-                meeting_id=MEET_ID,
-                bot_id=BOT_ID,
-                timestamp=datetime.now()
+                meeting_id=MEET_ID, bot_id=BOT_ID, timestamp=datetime.now()
             )
 
-            if shutting_down: return
+            if shutting_down:
+                return
             logger.info("Waiting for meeting to end...")
             await wait_for_end()
-            if shutting_down: return
+            if shutting_down:
+                return
             await page.screenshot(path=os.path.join(SCREENSHOTS_DIR, "5.png"))
 
-            if shutting_down: return
+            if shutting_down:
+                return
             logger.info("Shutting down gracefully...")
             await graceful_shutdown(100500, None)
 
@@ -475,7 +528,7 @@ async def main():
                 service="meeting_bot",
                 meeting_id=MEET_ID,
                 error_code="UNKNOWN_ERROR",
-                error_message=str(e)
+                error_message=str(e),
             )
             raise e
 
@@ -488,10 +541,10 @@ if __name__ == "__main__":
         loop = asyncio.get_event_loop()
         if loop.is_running():
             loop.create_task(graceful_shutdown(signum, frame))
-        
+
     # Подписываемся на сигналы контейнера
     signal.signal(signal.SIGTERM, signal_handler)
     signal.signal(signal.SIGINT, signal_handler)
-    
+
     # Запускаем асинхронную main функцию
     asyncio.run(main())
