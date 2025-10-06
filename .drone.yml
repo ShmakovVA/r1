@@ -32,7 +32,7 @@ steps:
       # pull last image from aws ecr. this image will be used as docker build cache
       - export DOCKER_CACHE_TAG=${DRONE_COMMIT_BRANCH}-cache
       - export DOCKER_TAG=${DRONE_COMMIT_BRANCH}-${DRONE_COMMIT_SHA:0:8}
-      - docker build --target production
+      - docker build
         --cache-from $$DOCKER_IMAGE:$$DOCKER_CACHE_TAG
         -t $$DOCKER_IMAGE:$$DOCKER_CACHE_TAG
         -t $$DOCKER_IMAGE:$$DOCKER_TAG
