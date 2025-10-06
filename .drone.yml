@@ -69,7 +69,7 @@ steps:
             echo "Deploying to prod"
             ;;
         esac
-      - bash charts/pending-rollback-script.sh
+      - bash charts/pending_rollback.sh
       - helmfile -f charts/helmfile.d sync || export EXIT_CODE=$?
       - |
         if [ "$EXIT_CODE" != "" ]; then
