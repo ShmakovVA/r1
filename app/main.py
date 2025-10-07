@@ -368,6 +368,7 @@ async def wait_for_ending_text(page, texts, timeout_ms, check_interval=500):
 
 async def enter_name():
     try:
+        await page.wait_for_selector('input[aria-label="Your name"]', timeout=1000 * 60 * 5)
         await page.locator('input[aria-label="Your name"]').type(BOT_NAME)
     except Exception:
         logger.error("Could not find Input")
@@ -411,13 +412,15 @@ async def wait_for_join_and_captions_on():
         # Ждем появления кнопки субтитров (любой из вариантов)
         logger.info("Waiting for captions button to appear...")
 
-        # Ждем появления любого из селекторов (максимум 30 секунд)
+        # Ждем появления любого из селекторов (максимум 5 min)
         try:
             await page.wait_for_selector(captions_selector, timeout=1000 * 60 * 5)
             await close_popup()
             captions_button = page.locator(captions_selector).first
             selected_selector = captions_selector
             logger.info(f"Found captions button with selector: {captions_selector}")
+        except PlaywrightTimeoutError:
+            logger.warning("Could not find Captions button or can't join")
         except Exception as e:
             logger.debug(f"Selector {captions_selector} not found: {e}")
 
