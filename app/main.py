@@ -93,7 +93,7 @@ MEETING_TIMEOUT_SECONDS = get_meeting_timeout()
 BOT_NAME = os.getenv("BOT_NAME", "ConferenceBot")
 MEET_ID = os.getenv("EVENT_ID", "meeting-001")
 BOT_ID = os.getenv("BOT_ID", "")
-MEETING_TITLE = os.getenv("MEETING_TITLE", "test-meeting")
+MEETING_TITLE = os.getenv("MEETING_TITLE", "test-meeting").replace("/", "|")
 PROJECT = os.getenv("PROJECT", "default-project")
 
 # Используем временные файлы для записи, затем загружаем в MinIO
@@ -118,11 +118,17 @@ async def upload_files_to_minio():
     uploaded_files = []
     audio_chunks_count = 0
 
+    # Добавляем временную метку для уникальности
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+
     try:
         # Загружаем основной аудиофайл
         if os.path.exists(OUTPUT_FILE) and os.path.getsize(OUTPUT_FILE) > 0:
             object_name = minio_client.upload_file(
-                OUTPUT_FILE, f"{PROJECT}/{MEETING_TITLE}", f"{MEET_ID}.wav"
+                timestamp,
+                OUTPUT_FILE,
+                f"{PROJECT}/{MEETING_TITLE}",
+                f"{MEET_ID}.wav",
             )
             uploaded_files.append(f"Audio: {object_name}")
             logger.info(f"Uploaded audio file: {object_name}")
@@ -162,7 +168,10 @@ async def upload_files_to_minio():
             screenshot_path = os.path.join(SCREENSHOTS_DIR, screenshot_file)
             if os.path.exists(screenshot_path) and os.path.getsize(screenshot_path) > 0:
                 object_name = minio_client.upload_file(
-                    screenshot_path, f"{PROJECT}/{MEETING_TITLE}", screenshot_file
+                    timestamp,
+                    screenshot_path,
+                    f"{PROJECT}/{MEETING_TITLE}",
+                    screenshot_file,
                 )
                 uploaded_files.append(f"Screenshot: {object_name}")
                 logger.info(f"Uploaded screenshot: {object_name}")

@@ -44,7 +44,7 @@ class MinIOClient:
             raise
 
     def upload_file(
-        self, local_file_path: str, folder_name: str, object_name: str | None = None
+        self, timestamp: str, local_file_path: str, folder_name: str, object_name: str | None = None
     ) -> str:
         """
         Загружает файл в MinIO
@@ -62,8 +62,6 @@ class MinIOClient:
         if object_name is None:
             object_name = os.path.basename(local_file_path)
 
-        # Добавляем временную метку для уникальности
-        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
         object_name = f"{folder_name}/{timestamp}_{object_name}"
 
         try:
