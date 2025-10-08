@@ -29,7 +29,7 @@ class MinIOClient:
         )
 
         # Создаем бакет если его нет
-        self._ensure_bucket_exists()
+        # self._ensure_bucket_exists()  # TODO: we drop it because we got 403
 
     def _ensure_bucket_exists(self):
         """Создает бакет если его не существует"""
