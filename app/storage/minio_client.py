@@ -18,7 +18,7 @@ class MinIOClient:
         self.access_key = os.getenv("MINIO_ROOT_USER", "user")
         self.secret_key = os.getenv("MINIO_ROOT_PASSWORD", "password")
         self.secure = os.getenv("MINIO_SECURE", "false").lower() == "true"
-        self.bucket_name = "recordings"
+        self.bucket_name = os.getenv("MINIO_BUCKET_NAME", "recordings")
 
         # Создаем клиент MinIO
         self.client = Minio(
