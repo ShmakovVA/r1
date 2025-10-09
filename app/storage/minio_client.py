@@ -44,7 +44,11 @@ class MinIOClient:
             raise
 
     def upload_file(
-        self, timestamp: str, local_file_path: str, folder_name: str, object_name: str | None = None
+        self,
+        timestamp: str,
+        local_file_path: str,
+        folder_name: str,
+        object_name: str | None = None,
     ) -> str:
         """
         Загружает файл в MinIO

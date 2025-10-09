@@ -1,6 +1,6 @@
 # Conference Bot Google Meet Makefile
 
-.PHONY: help install dev build run test clean docker-build docker-run docker-stop logs format lint check
+.PHONY: help install dev test clean docker-build docker-run docker-stop logs format lint check health
 
 # Default target
 help:
@@ -21,6 +21,9 @@ help:
 	@echo "  docker-run   - Run with Docker Compose"
 	@echo "  docker-stop  - Stop Docker containers"
 	@echo "  logs         - Show logs"
+	@echo ""
+	@echo "Monitoring:"
+	@echo "  health      - Check service health"
 	@echo ""
 	@echo "Utils:"
 	@echo "  clean       - Clean cache and temp files"
@@ -54,6 +57,11 @@ docker-stop:
 logs:
 	@echo "📋 Showing logs..."
 	cd .. && docker-compose logs -f conference-bot-google-meet
+
+# Monitoring commands
+health:
+	@echo "🏥 Checking service health..."
+	@echo "Note: This service runs as a bot client, health check not applicable"
 
 # Utility commands
 clean:

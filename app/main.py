@@ -368,7 +368,9 @@ async def wait_for_ending_text(page, texts, timeout_ms, check_interval=500):
 
 async def enter_name():
     try:
-        await page.wait_for_selector('input[aria-label="Your name"]', timeout=1000 * 60 * 5)
+        await page.wait_for_selector(
+            'input[aria-label="Your name"]', timeout=1000 * 60 * 5
+        )
         await page.locator('input[aria-label="Your name"]').type(BOT_NAME)
     except Exception:
         logger.error("Could not find Input")

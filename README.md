@@ -135,3 +135,4 @@ app/
     ├── __init__.py
     └── minio_client.py        # MinIO клиент
 ```
+
