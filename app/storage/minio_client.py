@@ -13,11 +13,14 @@ class MinIOClient:
     """Клиент для работы с MinIO S3-совместимым хранилищем"""
 
     def __init__(self):
-        # Получаем настройки из переменных окружения
-        self.endpoint = os.getenv("MINIO_ENDPOINT", "minio:9009")
-        self.access_key = os.getenv("MINIO_ROOT_USER", "user")
-        self.secret_key = os.getenv("MINIO_ROOT_PASSWORD", "password")
-        self.secure = os.getenv("MINIO_SECURE", "false").lower() == "true"
+        from app.configs import get_settings
+
+        settings = get_settings()
+        # Получаем настройки из pydantic settings
+        self.endpoint = settings.minio_endpoint
+        self.access_key = settings.minio_root_user
+        self.secret_key = settings.minio_root_password
+        self.secure = settings.minio_secure
         self.bucket_name = "recordings"
 
         # Создаем клиент MinIO

@@ -1,7 +1,7 @@
 #!/bin/bash
 set -e
 
-cd /app
+#cd /app
 
 echo "===>> Running PulseAudio in user-mode wo dbus"
 pulseaudio --disallow-exit --disable-shm --exit-idle-time=-1 &
@@ -21,9 +21,11 @@ xvfb-run -a --server-args="-screen 0 1920x1080x24" google-chrome \
   --disable-dev-shm-usage \
   --autoplay-policy=no-user-gesture-required \
   --use-fake-ui-for-media-stream \
+  --lang=en-US \
+  --accept-lang=en-US,en \
   about:blank &
-sleep 3
+sleep 5
 
-# Запускаем бота
+# Запускаем бота как Python модуль
 echo "===>> Start bot"
-exec uv run python /app/main.py
+exec uv run python3 -m app.main

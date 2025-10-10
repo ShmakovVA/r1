@@ -2,8 +2,13 @@
 Messaging модуль для работы с NATS
 """
 
-from .nats_client import NATSPublisher, cleanup_nats, get_nats_publisher, init_nats
-from .schemas import (
+from app.messaging.nats_client import (
+    NATSPublisher,
+    cleanup_nats,
+    get_nats_publisher,
+    init_nats,
+)
+from app.messaging.schemas import (
     AudioChunkMessage,
     AudioCompletedMessage,
     Device,

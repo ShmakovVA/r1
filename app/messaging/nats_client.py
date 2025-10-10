@@ -4,14 +4,13 @@
 
 import json
 import logging
-import os
 from datetime import datetime
 
 import nats
 from nats.aio.client import Client as NATSClient
 from nats.js.api import RetentionPolicy, StorageType, StreamConfig
 
-from .schemas import (
+from app.messaging.schemas import (
     AudioChunkMessage,
     AudioCompletedMessage,
     ErrorMessage,
@@ -29,13 +28,14 @@ class NATSPublisher:
     """Нативный асинхронный NATS издатель"""
 
     def __init__(self):
-        self.nats_url = os.getenv("NATS_HOSTS", "nats://localhost:4222")
+        from app.configs import get_settings
+
+        settings = get_settings()
+        self.nats_url = settings.nats_hosts
         self.nats_client: NATSClient | None = None
 
         # JetStream настройки
-        self.jetstream_enabled = (
-            os.getenv("NATS_JETSTREAM_ENABLED", "true").lower() == "true"
-        )
+        self.jetstream_enabled = settings.nats_jetstream_enabled
 
     async def connect(self) -> None:
         """Подключается к NATS серверу асинхронно"""
@@ -65,34 +65,35 @@ class NATSPublisher:
 
     async def _setup_jetstream_streams(self, js):
         """Настраивает JetStream streams согласно конфигурации"""
+        from app.configs import get_settings
+
+        settings = get_settings()
         try:
-            # Настройки из переменных окружения
-            max_age = int(os.getenv("NATS_JETSTREAM_MAX_AGE", "86400"))  # 24 hours
-            max_bytes = int(os.getenv("NATS_JETSTREAM_MAX_BYTES", "3579139410"))
-            max_messages = int(os.getenv("NATS_JETSTREAM_MAX_MESSAGES", "-1"))
-            storage_type = os.getenv("NATS_JETSTREAM_STORAGE_TYPE", "file")
+            # Настройки из pydantic settings
+            max_age = settings.nats_jetstream_max_age
+            max_bytes = settings.nats_jetstream_max_bytes
+            max_messages = settings.nats_jetstream_max_messages
+            storage_type = settings.nats_jetstream_storage_type
 
             # Создаем streams
             streams_config = [
                 {
-                    "name": os.getenv("NATS_JETSTREAM_AUDIO_STREAM", "audio"),
+                    "name": settings.nats_jetstream_audio_stream,
                     "description": "Audio processing stream",
                     "retention_policy": RetentionPolicy.WORK_QUEUE,
                 },
                 {
-                    "name": os.getenv("NATS_JETSTREAM_MEETINGS_STREAM", "meetings"),
+                    "name": settings.nats_jetstream_meetings_stream,
                     "description": "Meeting lifecycle stream",
                     "retention_policy": RetentionPolicy.LIMITS,
                 },
                 {
-                    "name": os.getenv(
-                        "NATS_JETSTREAM_TRANSCRIBER_STREAM", "transcriber"
-                    ),
+                    "name": settings.nats_jetstream_transcriber_stream,
                     "description": "Transcription processing stream",
                     "retention_policy": RetentionPolicy.LIMITS,
                 },
                 {
-                    "name": os.getenv("NATS_JETSTREAM_ERRORS_STREAM", "errors"),
+                    "name": settings.nats_jetstream_errors_stream,
                     "description": "Error reporting stream",
                     "retention_policy": RetentionPolicy.LIMITS,
                 },
@@ -225,6 +226,7 @@ class NATSPublisher:
     ):
         """Публикует сообщение об ошибке"""
         message = ErrorMessage(
+            event="errors.audio",
             service=service,
             meeting_id=meeting_id,
             error_code=error_code,
