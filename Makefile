@@ -1,6 +1,6 @@
 # Conference Bot Google Meet Makefile
 
-.PHONY: help install dev test clean docker-build docker-run docker-stop logs format lint check health
+.PHONY: help install dev test test-unit test-integration test-cov test-watch test-html clean docker-build docker-run docker-stop logs format lint check health
 
 # Default target
 help:
@@ -9,7 +9,14 @@ help:
 	@echo "Development:"
 	@echo "  install     - Install dependencies with uv"
 	@echo "  dev         - Run in development mode"
-	@echo "  test        - Run tests"
+	@echo ""
+	@echo "Testing:"
+	@echo "  test        - Run all tests"
+	@echo "  test-unit   - Run unit tests only"
+	@echo "  test-integration - Run integration tests only"
+	@echo "  test-cov    - Run tests with coverage report"
+	@echo "  test-watch  - Run tests in watch mode"
+	@echo "  test-html   - Generate HTML coverage report"
 	@echo ""
 	@echo "Code Quality:"
 	@echo "  format      - Format code with black and isort"
@@ -35,11 +42,33 @@ install:
 
 dev:
 	@echo "🚀 Starting development server..."
-	uv run python app/main.py
+	uv run python -m app.main
 
+# Testing commands
 test:
-	@echo "🧪 Running tests..."
+	@echo "🧪 Running all tests..."
 	uv run pytest
+
+test-unit:
+	@echo "🧪 Running unit tests..."
+	uv run pytest -m unit -v
+
+test-integration:
+	@echo "🧪 Running integration tests..."
+	uv run pytest -m integration -v
+
+test-cov:
+	@echo "📊 Running tests with coverage..."
+	uv run pytest --cov=app --cov-report=term-missing --cov-report=html
+
+test-watch:
+	@echo "👀 Running tests in watch mode..."
+	uv run pytest-watch
+
+test-html:
+	@echo "📄 Generating HTML coverage report..."
+	uv run pytest --cov=app --cov-report=html
+	@echo "✅ Coverage report generated in htmlcov/index.html"
 
 # Docker commands
 docker-build:
@@ -70,6 +99,10 @@ clean:
 	find . -type f -name "*.pyc" -delete 2>/dev/null || true
 	find . -type d -name "*.egg-info" -exec rm -rf {} + 2>/dev/null || true
 	find . -type d -name ".pytest_cache" -exec rm -rf {} + 2>/dev/null || true
+	find . -type d -name ".ruff_cache" -exec rm -rf {} + 2>/dev/null || true
+	rm -rf htmlcov/ 2>/dev/null || true
+	rm -f .coverage 2>/dev/null || true
+	rm -f coverage.xml 2>/dev/null || true
 
 # Code quality commands
 format:
