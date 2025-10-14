@@ -60,7 +60,7 @@ class Settings(BaseSettings):
     minio_root_user: str = Field(default="user", description="MinIO access key")
     minio_root_password: str = Field(default="password", description="MinIO secret key")
     minio_secure: bool = Field(default=False, description="Use HTTPS")
-    minio_bucket_name: bool = Field(default="recordings", description="bucket")
+    minio_bucket_name: str = Field(default="recordings", description="bucket")
 
     # ==================== Testing ====================
     testing: bool = Field(default=False, description="Testing mode flag")
