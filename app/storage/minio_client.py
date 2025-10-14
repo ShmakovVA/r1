@@ -21,7 +21,7 @@ class MinIOClient:
         self.access_key = settings.minio_root_user
         self.secret_key = settings.minio_root_password
         self.secure = settings.minio_secure
-        self.bucket_name = "recordings"
+        self.bucket_name = settings.minio_bucket_name
 
         # Создаем клиент MinIO
         self.client = Minio(
