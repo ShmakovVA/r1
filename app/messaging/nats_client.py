@@ -36,6 +36,7 @@ class NATSPublisher:
 
         # JetStream настройки
         self.jetstream_enabled = settings.nats_jetstream_enabled
+        self.js = None
 
     async def connect(self) -> None:
         """Подключается к NATS серверу асинхронно"""
@@ -46,7 +47,7 @@ class NATSPublisher:
                 name="conference-bot-google-meet",
                 verbose=False,
                 allow_reconnect=True,
-                max_reconnect_attempts=10,
+                max_reconnect_attempts=-1,
                 reconnect_time_wait=2,
             )
 
@@ -137,18 +138,24 @@ class NATSPublisher:
 
     async def _publish_message(self, subject: str, message: dict) -> None:
         """Публикует сообщение в NATS"""
-        if not self.nats_client:
-            logger.warning(
-                f"NATS client not connected, skipping message publication to {subject}"
-            )
-            return
-
         try:
             message_json = json.dumps(message, default=str)
-            await self.nats_client.publish(subject, message_json.encode())
+            logger.info(f"Publishing message to {subject}: {message_json}")
+
+            if self.jetstream_enabled:
+                await self.js.publish(subject, message_json.encode())
+            else:
+                await self.nats_client.publish(subject, message_json.encode())
+                await self.nats_client.flush()  # гарантия доставки
+
             logger.debug(f"Published message to {subject}: {message}")
         except Exception as e:
-            logger.error(f"Failed to publish message to {subject}: {e}")
+            try:
+                await self.connect()
+                self.js = self.nats_client.jetstream()
+                await self.js.publish(subject, json.dumps(message, default=str).encode())
+            except Exception as e:
+                logger.error(f"Failed to publish message to {subject}: {e}")
 
     async def publish_meeting_started(
         self, meeting_id: str, bot_id: str, timestamp: datetime = None
