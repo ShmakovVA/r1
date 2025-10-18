@@ -28,6 +28,9 @@ class Settings(BaseSettings):
         default="nats://localhost:4222", description="NATS server URL"
     )
     nats_jetstream_enabled: bool = Field(default=True, description="Enable JetStream")
+    nats_max_reconnect_attempts: int = Field(
+        default=-1, description="Max reconnect attempts"
+    )
 
     # JetStream streams
     nats_jetstream_audio_stream: str = Field(

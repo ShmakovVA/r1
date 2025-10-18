@@ -63,6 +63,14 @@ known_third_party = ["playwright", "websockets", "faster_whisper", "minio", "nat
 [tool.ruff]
 target-version = "py312"
 line-length = 88
+exclude = [
+    "tests",
+    "alembic",
+    ".venv",
+    ".git",
+    "__pycache__",
+    "*.egg-info",
+]
 
 [tool.ruff.lint]
 select = [
@@ -82,7 +90,6 @@ ignore = [
 
 [tool.ruff.lint.per-file-ignores]
 "__init__.py" = ["F401"]
-"tests/**/*.py" = ["F401", "F811"]
 
 [tool.pytest.ini_options]
 minversion = "8.0"

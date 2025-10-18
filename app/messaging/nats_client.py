@@ -33,6 +33,7 @@ class NATSPublisher:
         settings = get_settings()
         self.nats_url = settings.nats_hosts
         self.nats_client: NATSClient | None = None
+        self.max_reconnect_attempts = settings.nats_max_reconnect_attempts
 
         # JetStream настройки
         self.jetstream_enabled = settings.nats_jetstream_enabled
@@ -47,7 +48,7 @@ class NATSPublisher:
                 name="conference-bot-google-meet",
                 verbose=False,
                 allow_reconnect=True,
-                max_reconnect_attempts=-1,
+                max_reconnect_attempts=self.max_reconnect_attempts,
                 reconnect_time_wait=2,
             )
 

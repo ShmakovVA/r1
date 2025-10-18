@@ -133,12 +133,20 @@ class TestNATSPublisherConnect:
 class TestNATSPublisherDisconnect:
     """Тесты отключения от NATS"""
 
+    def _setup_publisher_mocks(self, publisher):
+        """Настраивает моки для publisher"""
+        mock_client = AsyncMock()
+        mock_js = AsyncMock()
+        publisher.nats_client = mock_client
+        publisher.js = mock_js
+        publisher.jetstream_enabled = True
+        return mock_client, mock_js
+
     @pytest.mark.asyncio
     async def test_disconnect_success(self):
         """Проверяет успешное отключение"""
         publisher = NATSPublisher()
-        mock_client = AsyncMock()
-        publisher.nats_client = mock_client
+        mock_client, mock_js = self._setup_publisher_mocks(publisher)
 
         await publisher.disconnect()
 
@@ -161,21 +169,29 @@ class TestNATSPublisherDisconnect:
 class TestNATSPublisherPublishMessage:
     """Тесты приватного метода _publish_message"""
 
+    def _setup_publisher_mocks(self, publisher):
+        """Настраивает моки для publisher"""
+        mock_client = AsyncMock()
+        mock_js = AsyncMock()
+        publisher.nats_client = mock_client
+        publisher.js = mock_js
+        publisher.jetstream_enabled = True
+        return mock_client, mock_js
+
     @pytest.mark.asyncio
     async def test_publish_message_success(self):
         """Проверяет успешную публикацию сообщения"""
         publisher = NATSPublisher()
-        mock_client = AsyncMock()
-        publisher.nats_client = mock_client
+        mock_client, mock_js = self._setup_publisher_mocks(publisher)
 
         test_message = {"test": "data", "value": 123}
         subject = "test.subject"
 
         await publisher._publish_message(subject, test_message)
 
-        # Проверяем что сообщение было отправлено
-        mock_client.publish.assert_called_once()
-        call_args = mock_client.publish.call_args
+        # Проверяем что сообщение было отправлено через JetStream
+        mock_js.publish.assert_called_once()
+        call_args = mock_js.publish.call_args
         assert call_args[0][0] == subject
         # Проверяем что данные сериализованы в JSON
         sent_data = json.loads(call_args[0][1].decode())
@@ -197,8 +213,7 @@ class TestNATSPublisherPublishMessage:
     async def test_publish_message_with_datetime(self):
         """Проверяет сериализацию datetime в JSON"""
         publisher = NATSPublisher()
-        mock_client = AsyncMock()
-        publisher.nats_client = mock_client
+        mock_client, mock_js = self._setup_publisher_mocks(publisher)
 
         test_datetime = datetime(2025, 10, 10, 12, 0, 0)
         test_message = {"timestamp": test_datetime}
@@ -207,7 +222,7 @@ class TestNATSPublisherPublishMessage:
         await publisher._publish_message(subject, test_message)
 
         # Проверяем что datetime был сериализован как строка
-        call_args = mock_client.publish.call_args
+        call_args = mock_js.publish.call_args
         sent_data = json.loads(call_args[0][1].decode())
         assert isinstance(sent_data["timestamp"], str)
 
@@ -216,12 +231,20 @@ class TestNATSPublisherPublishMessage:
 class TestNATSPublisherMeetingEvents:
     """Тесты публикации событий встречи"""
 
+    def _setup_publisher_mocks(self, publisher):
+        """Настраивает моки для publisher"""
+        mock_client = AsyncMock()
+        mock_js = AsyncMock()
+        publisher.nats_client = mock_client
+        publisher.js = mock_js
+        publisher.jetstream_enabled = True
+        return mock_client, mock_js
+
     @pytest.mark.asyncio
     async def test_publish_meeting_started(self):
         """Проверяет публикацию события начала встречи"""
         publisher = NATSPublisher()
-        mock_client = AsyncMock()
-        publisher.nats_client = mock_client
+        mock_client, mock_js = self._setup_publisher_mocks(publisher)
 
         meeting_id = "test-meeting-123"
         bot_id = "test-bot-456"
@@ -229,8 +252,8 @@ class TestNATSPublisherMeetingEvents:
 
         await publisher.publish_meeting_started(meeting_id, bot_id, timestamp)
 
-        mock_client.publish.assert_called_once()
-        call_args = mock_client.publish.call_args
+        mock_js.publish.assert_called_once()
+        call_args = mock_js.publish.call_args
         assert call_args[0][0] == "meetings.started"
 
         sent_data = json.loads(call_args[0][1].decode())
@@ -242,13 +265,12 @@ class TestNATSPublisherMeetingEvents:
     async def test_publish_meeting_started_default_timestamp(self):
         """Проверяет публикацию с дефолтным timestamp"""
         publisher = NATSPublisher()
-        mock_client = AsyncMock()
-        publisher.nats_client = mock_client
+        mock_client, mock_js = self._setup_publisher_mocks(publisher)
 
         await publisher.publish_meeting_started("meeting-1", "bot-1", None)
 
-        mock_client.publish.assert_called_once()
-        call_args = mock_client.publish.call_args
+        mock_js.publish.assert_called_once()
+        call_args = mock_js.publish.call_args
         sent_data = json.loads(call_args[0][1].decode())
         assert "timestamp" in sent_data
 
@@ -256,8 +278,7 @@ class TestNATSPublisherMeetingEvents:
     async def test_publish_meeting_ended_finished(self):
         """Проверяет публикацию события завершения встречи (finished)"""
         publisher = NATSPublisher()
-        mock_client = AsyncMock()
-        publisher.nats_client = mock_client
+        mock_client, mock_js = self._setup_publisher_mocks(publisher)
 
         meeting_id = "test-meeting-123"
         end_time = datetime.now()
@@ -266,8 +287,8 @@ class TestNATSPublisherMeetingEvents:
             meeting_id, end_time, MeetingEndReason.FINISHED.value
         )
 
-        mock_client.publish.assert_called_once()
-        call_args = mock_client.publish.call_args
+        mock_js.publish.assert_called_once()
+        call_args = mock_js.publish.call_args
         assert call_args[0][0] == "meetings.ended"
 
         sent_data = json.loads(call_args[0][1].decode())
@@ -279,14 +300,13 @@ class TestNATSPublisherMeetingEvents:
     async def test_publish_meeting_ended_interrupted(self):
         """Проверяет публикацию события завершения встречи (interrupted)"""
         publisher = NATSPublisher()
-        mock_client = AsyncMock()
-        publisher.nats_client = mock_client
+        mock_client, mock_js = self._setup_publisher_mocks(publisher)
 
         await publisher.publish_meeting_ended(
             "meeting-1", datetime.now(), MeetingEndReason.INTERRUPTED.value
         )
 
-        call_args = mock_client.publish.call_args
+        call_args = mock_js.publish.call_args
         sent_data = json.loads(call_args[0][1].decode())
         assert sent_data["reason"] == "interrupted"
 
@@ -294,14 +314,13 @@ class TestNATSPublisherMeetingEvents:
     async def test_publish_meeting_ended_timeout(self):
         """Проверяет публикацию события завершения встречи (timeout)"""
         publisher = NATSPublisher()
-        mock_client = AsyncMock()
-        publisher.nats_client = mock_client
+        mock_client, mock_js = self._setup_publisher_mocks(publisher)
 
         await publisher.publish_meeting_ended(
             "meeting-1", datetime.now(), MeetingEndReason.TIMEOUT.value
         )
 
-        call_args = mock_client.publish.call_args
+        call_args = mock_js.publish.call_args
         sent_data = json.loads(call_args[0][1].decode())
         assert sent_data["reason"] == "timeout"
 
@@ -310,12 +329,20 @@ class TestNATSPublisherMeetingEvents:
 class TestNATSPublisherAudioEvents:
     """Тесты публикации аудио событий"""
 
+    def _setup_publisher_mocks(self, publisher):
+        """Настраивает моки для publisher"""
+        mock_client = AsyncMock()
+        mock_js = AsyncMock()
+        publisher.nats_client = mock_client
+        publisher.js = mock_js
+        publisher.jetstream_enabled = True
+        return mock_client, mock_js
+
     @pytest.mark.asyncio
     async def test_publish_audio_chunk(self):
         """Проверяет публикацию аудио чанка"""
         publisher = NATSPublisher()
-        mock_client = AsyncMock()
-        publisher.nats_client = mock_client
+        mock_client, mock_js = self._setup_publisher_mocks(publisher)
 
         await publisher.publish_audio_chunk(
             meeting_id="meeting-123",
@@ -326,8 +353,8 @@ class TestNATSPublisherAudioEvents:
             end_time=10.5,
         )
 
-        mock_client.publish.assert_called_once()
-        call_args = mock_client.publish.call_args
+        mock_js.publish.assert_called_once()
+        call_args = mock_js.publish.call_args
         assert call_args[0][0] == "audio.chunks"
 
         sent_data = json.loads(call_args[0][1].decode())
@@ -343,15 +370,14 @@ class TestNATSPublisherAudioEvents:
     async def test_publish_audio_completed(self):
         """Проверяет публикацию события завершения аудио"""
         publisher = NATSPublisher()
-        mock_client = AsyncMock()
-        publisher.nats_client = mock_client
+        mock_client, mock_js = self._setup_publisher_mocks(publisher)
 
         await publisher.publish_audio_completed(
             meeting_id="meeting-123", total_chunks=5, duration_sec=120
         )
 
-        mock_client.publish.assert_called_once()
-        call_args = mock_client.publish.call_args
+        mock_js.publish.assert_called_once()
+        call_args = mock_js.publish.call_args
         assert call_args[0][0] == "audio.completed"
 
         sent_data = json.loads(call_args[0][1].decode())
@@ -365,12 +391,20 @@ class TestNATSPublisherAudioEvents:
 class TestNATSPublisherTranscribeEvents:
     """Тесты публикации событий транскрипции"""
 
+    def _setup_publisher_mocks(self, publisher):
+        """Настраивает моки для publisher"""
+        mock_client = AsyncMock()
+        mock_js = AsyncMock()
+        publisher.nats_client = mock_client
+        publisher.js = mock_js
+        publisher.jetstream_enabled = True
+        return mock_client, mock_js
+
     @pytest.mark.asyncio
     async def test_publish_transcribe_request(self):
         """Проверяет публикацию запроса на транскрипцию"""
         publisher = NATSPublisher()
-        mock_client = AsyncMock()
-        publisher.nats_client = mock_client
+        mock_client, mock_js = self._setup_publisher_mocks(publisher)
 
         config = {
             "model": WhisperModel.MEDIUM,
@@ -382,8 +416,8 @@ class TestNATSPublisherTranscribeEvents:
             meeting_id="meeting-123", config=config
         )
 
-        mock_client.publish.assert_called_once()
-        call_args = mock_client.publish.call_args
+        mock_js.publish.assert_called_once()
+        call_args = mock_js.publish.call_args
         assert call_args[0][0] == "transcriber.request"
 
         sent_data = json.loads(call_args[0][1].decode())
@@ -398,12 +432,20 @@ class TestNATSPublisherTranscribeEvents:
 class TestNATSPublisherErrorEvents:
     """Тесты публикации событий ошибок"""
 
+    def _setup_publisher_mocks(self, publisher):
+        """Настраивает моки для publisher"""
+        mock_client = AsyncMock()
+        mock_js = AsyncMock()
+        publisher.nats_client = mock_client
+        publisher.js = mock_js
+        publisher.jetstream_enabled = True
+        return mock_client, mock_js
+
     @pytest.mark.asyncio
     async def test_publish_error_with_meeting_id(self):
         """Проверяет публикацию ошибки с meeting_id"""
         publisher = NATSPublisher()
-        mock_client = AsyncMock()
-        publisher.nats_client = mock_client
+        mock_client, mock_js = self._setup_publisher_mocks(publisher)
 
         await publisher.publish_error(
             service="meeting_bot",
@@ -412,8 +454,8 @@ class TestNATSPublisherErrorEvents:
             error_message="Failed to upload file",
         )
 
-        mock_client.publish.assert_called_once()
-        call_args = mock_client.publish.call_args
+        mock_js.publish.assert_called_once()
+        call_args = mock_js.publish.call_args
         assert call_args[0][0] == "errors.audio"
 
         sent_data = json.loads(call_args[0][1].decode())
@@ -427,8 +469,7 @@ class TestNATSPublisherErrorEvents:
     async def test_publish_error_without_meeting_id(self):
         """Проверяет публикацию ошибки без meeting_id"""
         publisher = NATSPublisher()
-        mock_client = AsyncMock()
-        publisher.nats_client = mock_client
+        mock_client, mock_js = self._setup_publisher_mocks(publisher)
 
         await publisher.publish_error(
             service="meeting_bot",
@@ -437,7 +478,7 @@ class TestNATSPublisherErrorEvents:
             error_message="Failed to connect to NATS",
         )
 
-        call_args = mock_client.publish.call_args
+        call_args = mock_js.publish.call_args
         sent_data = json.loads(call_args[0][1].decode())
         assert sent_data["meeting_id"] is None
         assert sent_data["error_code"] == "CONNECTION_ERROR"
