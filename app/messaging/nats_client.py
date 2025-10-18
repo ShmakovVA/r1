@@ -149,11 +149,13 @@ class NATSPublisher:
                 await self.nats_client.flush()  # гарантия доставки
 
             logger.debug(f"Published message to {subject}: {message}")
-        except Exception as e:
+        except Exception as _:
             try:
                 await self.connect()
                 self.js = self.nats_client.jetstream()
-                await self.js.publish(subject, json.dumps(message, default=str).encode())
+                await self.js.publish(
+                    subject, json.dumps(message, default=str).encode()
+                )
             except Exception as e:
                 logger.error(f"Failed to publish message to {subject}: {e}")
 
