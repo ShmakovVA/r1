@@ -210,7 +210,7 @@ class TestTranscribeRequestMessage:
 
         message = TranscribeRequestMessage(meeting_id="test-meeting-123", config=config)
 
-        assert message.event == "transcribe.request"
+        assert message.event == "transcriber.request"
         assert message.meeting_id == "test-meeting-123"
         assert message.config.model == WhisperModel.MEDIUM
         assert message.config.device == Device.CPU

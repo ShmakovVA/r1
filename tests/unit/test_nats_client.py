@@ -384,14 +384,14 @@ class TestNATSPublisherTranscribeEvents:
 
         mock_client.publish.assert_called_once()
         call_args = mock_client.publish.call_args
-        assert call_args[0][0] == "transcribe.request"
+        assert call_args[0][0] == "transcriber.request"
 
         sent_data = json.loads(call_args[0][1].decode())
         assert sent_data["meeting_id"] == "meeting-123"
         assert sent_data["config"]["model"] == "medium"
         assert sent_data["config"]["device"] == "cpu"
         assert sent_data["config"]["compute_type"] == "int8"
-        assert sent_data["event"] == "transcribe.request"
+        assert sent_data["event"] == "transcriber.request"
 
 
 @pytest.mark.unit

@@ -92,7 +92,7 @@ class AudioCompletedMessage(BaseModel):
 class TranscribeRequestMessage(BaseModel):
     """Запрос на транскрипцию встречи"""
 
-    event: Literal["transcribe.request"] = "transcribe.request"
+    event: Literal["transcriber.request"] = "transcriber.request"
     meeting_id: str
     config: ModelConfig
 

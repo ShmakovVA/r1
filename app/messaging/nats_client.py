@@ -222,7 +222,7 @@ class NATSPublisher:
             meeting_id=meeting_id,
             config=ModelConfig(**config),
         )
-        await self._publish_message("transcribe.request", message.model_dump())
+        await self._publish_message("transcriber.request", message.model_dump())
 
     async def publish_error(
         self,
