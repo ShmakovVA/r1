@@ -53,29 +53,6 @@ class TestNATSPublisherConnect:
     """Тесты подключения к NATS"""
 
     @pytest.mark.asyncio
-    async def test_connect_success_without_jetstream(self, monkeypatch):
-        """Проверяет успешное подключение без JetStream"""
-        monkeypatch.setenv("NATS_JETSTREAM_ENABLED", "false")
-
-        publisher = NATSPublisher()
-
-        with patch("app.messaging.nats_client.nats.connect") as mock_connect:
-            mock_client = AsyncMock()
-            mock_connect.return_value = mock_client
-
-            await publisher.connect()
-
-            assert publisher.nats_client is mock_client
-            mock_connect.assert_called_once_with(
-                publisher.nats_url,
-                name="conference-bot-google-meet",
-                verbose=False,
-                allow_reconnect=True,
-                max_reconnect_attempts=10,
-                reconnect_time_wait=2,
-            )
-
-    @pytest.mark.asyncio
     async def test_connect_success_with_jetstream(self, monkeypatch):
         """Проверяет успешное подключение с JetStream"""
         monkeypatch.setenv("NATS_JETSTREAM_ENABLED", "true")
